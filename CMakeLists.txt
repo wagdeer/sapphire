@@ -73,21 +73,12 @@ add_library(sapphire STATIC
     src/odometry/ieskf.cpp
     src/mapping/occupancy_grid.cpp
     src/odometry/pipeline.cpp
-    src/odometry/deskew.cpp
-    src/odometry/eskf.cpp
-    src/odometry/observer.cpp
-    src/odometry/registration.cpp
-    src/odometry/submap.cpp
     src/odometry/voxel_filter.cpp
-    src/odometry/imu_init.cpp
 )
 target_include_directories(sapphire PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/preintegration>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/external/lie>
     $<INSTALL_INTERFACE:include>
-    $<INSTALL_INTERFACE:include/sapphire/external/lie>
     $<INSTALL_INTERFACE:include/sapphire/external>
 )
 target_link_libraries(sapphire PUBLIC
@@ -153,13 +144,6 @@ if(BUILD_TESTING)
     sapphire_enable_release_ipo(sapphire_config_test)
     add_test(NAME sapphire_config_test COMMAND sapphire_config_test)
 
-    add_executable(sapphire_deskew_test
-        tests/deskew_test.cpp
-    )
-    target_link_libraries(sapphire_deskew_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_deskew_test)
-    add_test(NAME sapphire_deskew_test COMMAND sapphire_deskew_test)
-
     add_executable(sapphire_ring_buffer_test
         tests/ring_buffer_test.cpp
     )
@@ -169,44 +153,6 @@ if(BUILD_TESTING)
         NAME sapphire_ring_buffer_test
         COMMAND sapphire_ring_buffer_test
     )
-
-    add_executable(sapphire_preintegration_test
-        tests/preintegration_test.cpp
-    )
-    target_link_libraries(sapphire_preintegration_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_preintegration_test)
-    add_test(
-        NAME sapphire_preintegration_test
-        COMMAND sapphire_preintegration_test
-    )
-
-    add_executable(sapphire_mean_only_gal3_integrator_test
-        tests/mean_only_gal3_integrator_test.cpp
-    )
-    target_link_libraries(
-        sapphire_mean_only_gal3_integrator_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_mean_only_gal3_integrator_test)
-    add_test(
-        NAME sapphire_mean_only_gal3_integrator_test
-        COMMAND sapphire_mean_only_gal3_integrator_test
-    )
-
-    add_executable(sapphire_gal3_independent_test
-        tests/gal3_independent_test.cpp
-    )
-    target_link_libraries(sapphire_gal3_independent_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_gal3_independent_test)
-    add_test(
-        NAME sapphire_gal3_independent_test
-        COMMAND sapphire_gal3_independent_test
-    )
-
-    add_executable(sapphire_pipeline_test
-        tests/pipeline_test.cpp
-    )
-    target_link_libraries(sapphire_pipeline_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_pipeline_test)
-    add_test(NAME sapphire_pipeline_test COMMAND sapphire_pipeline_test)
 
     add_executable(sapphire_pose_graph_test
         tests/pose_graph_test.cpp
@@ -224,44 +170,6 @@ if(BUILD_TESTING)
         NAME sapphire_occupancy_grid_test
         COMMAND sapphire_occupancy_grid_test
     )
-
-    add_executable(sapphire_observer_test
-        tests/observer_test.cpp
-    )
-    target_link_libraries(sapphire_observer_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_observer_test)
-    add_test(NAME sapphire_observer_test COMMAND sapphire_observer_test)
-
-    add_executable(sapphire_gal3_eskf_test
-        tests/gal3_eskf_test.cpp
-    )
-    target_link_libraries(sapphire_gal3_eskf_test PRIVATE sapphire)
-    target_compile_definitions(sapphire_gal3_eskf_test PRIVATE
-        SAPPHIRE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-    sapphire_enable_release_ipo(sapphire_gal3_eskf_test)
-    add_test(NAME sapphire_gal3_eskf_test COMMAND sapphire_gal3_eskf_test)
-
-    add_executable(sapphire_eskf_test
-        tests/eskf_test.cpp
-    )
-    target_link_libraries(sapphire_eskf_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_eskf_test)
-    add_test(NAME sapphire_eskf_test COMMAND sapphire_eskf_test)
-
-    add_executable(sapphire_registration_test
-        tests/registration_test.cpp
-    )
-    target_link_libraries(sapphire_registration_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_registration_test)
-    add_test(NAME sapphire_registration_test COMMAND sapphire_registration_test)
-
-    add_executable(sapphire_submap_test
-        tests/submap_test.cpp
-    )
-    target_link_libraries(sapphire_submap_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_submap_test)
-    add_test(NAME sapphire_submap_test COMMAND sapphire_submap_test)
 
     add_executable(sapphire_voxel_filter_test
         tests/voxel_filter_test.cpp
@@ -291,9 +199,6 @@ install(DIRECTORY include/ DESTINATION include
 install(DIRECTORY external/tsl/
     DESTINATION include/sapphire/external/tsl
     FILES_MATCHING PATTERN "*.h")
-install(DIRECTORY external/lie/
-    DESTINATION include/sapphire/external/lie
-    FILES_MATCHING PATTERN "*.hpp")
 install(DIRECTORY cfg/ DESTINATION share/sapphire/cfg)
 install(DIRECTORY licenses/ DESTINATION share/sapphire/licenses)
 install(FILES

@@ -112,8 +112,8 @@ inline bool parseTimeRef(const std::string& name, TimeRef& ref) {
 }
 
 // time_field / time_unit / time_ref default to automatic classification.
-// Defaults match Config::Sensor::Lidar. require_point_time is not an ingest
-// input; LidarTimeSession applies it when a frame is committed.
+// Defaults match Config::Sensor::Lidar. A failed classification drops the
+// scan when the frame is committed.
 struct IngestConfig {
   std::string time_field = "auto";
   std::string time_unit = "auto";
@@ -563,13 +563,13 @@ inline IngestResult ingest(const CloudView& view, const IngestConfig& cfg) {
   return out;
 }
 
-// Owns the lidar time policy for one stream: the ingest config, whether a
-// failed classification drops the frame, and the lock taken from the first
-// successful classification. Later scans reuse that field, unit, and
-// reference. Callers still turn sensor messages into CloudView and print
-// the Commit flags. ingest() does not mutate the session. commit() is not
-// thread-safe; the caller serializes frames. A non-finite header stamp is
-// the caller's check and must not be committed.
+// Owns the lidar time policy for one stream: the ingest config and the lock
+// taken from the first successful classification. A failed classification
+// drops the frame. Later scans reuse that field, unit, and reference.
+// Callers still turn sensor messages into CloudView and print the Commit
+// flags. ingest() does not mutate the session. commit() is not thread-safe;
+// the caller serializes frames. A non-finite header stamp is the caller's
+// check and must not be committed.
 class LidarTimeSession {
  public:
   struct Commit {
@@ -585,10 +585,9 @@ class LidarTimeSession {
 
   LidarTimeSession() = default;
 
-  LidarTimeSession(IngestConfig config, bool require_point_time) : config_(std::move(config)), require_point_time_(require_point_time) {}
+  explicit LidarTimeSession(IngestConfig config) : config_(std::move(config)) {}
 
   const IngestConfig& config() const { return config_; }
-  bool requirePointTime() const { return require_point_time_; }
   bool locked() const { return locked_; }
 
   IngestResult ingest(const CloudView& view) const { return sapphire::sensor::ingest(view, config_); }
@@ -599,7 +598,7 @@ class LidarTimeSession {
       decision.drop_reason = ingested.time.note.empty() ? "no points" : ingested.time.note;
       return decision;
     }
-    if (!ingested.time.ok && require_point_time_) {
+    if (!ingested.time.ok) {
       decision.drop_reason = ingested.time.note;
       return decision;
     }
@@ -632,7 +631,6 @@ class LidarTimeSession {
 
  private:
   IngestConfig config_;
-  bool require_point_time_ = false;
   bool locked_ = false;
   double locked_span_s_ = 0.0;
   bool warned_span_ratio_ = false;

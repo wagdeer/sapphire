@@ -348,7 +348,6 @@ void testLidarTimeSessionCopiesSchema() {
   expect(session.config().time_ref == "relative", "session copies time_ref");
   expectNear(session.config().max_scan_duration, 0.2, "session copies max_scan_duration");
   expectNear(session.config().header_tolerance, 0.25, "session copies header_tolerance");
-  expect(session.requirePointTime(), "session copies require_point_time");
   expect(!session.locked(), "a new session is not locked");
 
   const sapphire::sensor::IngestConfig ingest;

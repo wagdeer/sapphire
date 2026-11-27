@@ -13,7 +13,7 @@
 
 #include <Eigen/Cholesky>
 #include <Eigen/Eigenvalues>
-#include <SO3.hpp>
+#include <Eigen/Geometry>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -49,7 +49,9 @@
 namespace sapphire {
 namespace {
 
-double rotationAngle(const Isometry3d& transform) { return lie::SO3d::log(lie::SO3d(transform.rotation())).norm(); }
+double rotationAngle(const Isometry3d& transform) {
+  return Eigen::AngleAxisd(Eigen::Quaterniond(transform.rotation()).normalized()).angle();
+}
 
 gtsam::Pose3 toGtsam(const Isometry3d& pose) { return gtsam::Pose3(pose.matrix()); }
 

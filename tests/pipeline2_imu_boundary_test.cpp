@@ -52,7 +52,7 @@ int main() {
       last_imu = .003 + .01 * imu_index++;
       pipeline.pushImu({last_imu, {0., 0., 9.8}, Eigen::Vector3d::Zero()});
     }
-    pipeline.pushLidar(end - .007, scan(end));
+    pipeline.pushLidar(scan(end));
     const auto pose = pipeline.latestResult();
     if (!pose.converged) continue;
     ++tracked;

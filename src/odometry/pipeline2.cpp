@@ -9,11 +9,18 @@
 #include <mutex>
 #include <sapphire/backend/pose_graph.hpp>
 #include <sapphire/odometry/pipeline.hpp>
+#include <sapphire/ring_buffer.hpp>
 
 #include <sapphire/mapping/voxelmap.hpp>
 #include <sapphire/odometry/registration2.hpp>
 
 namespace sapphire {
+
+// The old deskew header owned this alias. Pipeline2 still buffers IMU at the
+// same capacity: 20000 samples is 50 s at 400 Hz.
+inline constexpr std::size_t kImuBufferCapacity = 20000;
+using ImuBuffer = RingBuffer<ImuData, kImuBufferCapacity>;
+
 namespace {
 
 constexpr std::size_t kMappingImuCapacity = 1000;

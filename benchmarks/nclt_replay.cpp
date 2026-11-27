@@ -82,7 +82,7 @@ class Runner {
       point.timestamp = input.time;
       scan->push_back(point);
     }
-    pipeline_.pushLidar(points.front().time, scan);
+    pipeline_.pushLidar(scan);
     const auto pose = pipeline_.latestResult();
     const auto ms = elapsed_ms(start);
     const bool fresh = pipeline_.initialized() && pose.stamp > last_ && pose.stamp > 0.;

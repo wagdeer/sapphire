@@ -256,7 +256,7 @@ void testLidarTimeSession() {
   {
     IngestConfig cfg;
     cfg.max_scan_duration = 2.0;
-    LidarTimeSession session(cfg, false);
+    LidarTimeSession session(cfg);
     Builder first;
     fillTimed(first, kHeader, 0.0, 0.1);
     const IngestResult first_result = session.ingest(first.view());
@@ -288,7 +288,7 @@ void testLidarTimeSession() {
   {
     IngestConfig cfg;
     cfg.max_scan_duration = 2.0;
-    LidarTimeSession session(cfg, false);
+    LidarTimeSession session(cfg);
     Builder first;
     fillTimed(first, kHeader, 0.0, 0.1);
     check(session.commit(session.ingest(first.view())).just_locked, "boundary session locks");
@@ -301,7 +301,7 @@ void testLidarTimeSession() {
     check(session.commit(session.ingest(over.view())).warn_span_ratio, "span ratio above 10 warns");
   }
   {
-    LidarTimeSession session(IngestConfig{}, true);
+    LidarTimeSession session(IngestConfig{});
     Builder bare;
     bare.add("x", 7);
     bare.add("y", 7);
@@ -313,7 +313,7 @@ void testLidarTimeSession() {
     }
     const IngestResult rejected = session.ingest(bare.view());
     const LidarTimeSession::Commit dropped = session.commit(rejected);
-    check(!dropped.accept, "require_point_time drops an unclassified scan");
+    check(!dropped.accept, "unclassified scan is dropped");
     check(dropped.drop_reason == rejected.time.note, "drop reason is the ingest note");
     check(!session.locked(), "a rejected scan does not lock");
     check(session.config().time_field == "auto", "rejection leaves the policy automatic");
@@ -325,7 +325,7 @@ void testLidarTimeSession() {
     check(session.config().time_unit == "ns", "Livox-sized span locks nanoseconds");
   }
   {
-    LidarTimeSession session(IngestConfig{}, false);
+    LidarTimeSession session(IngestConfig{});
     Builder bare;
     bare.add("x", 7);
     bare.add("y", 7);
@@ -335,12 +335,14 @@ void testLidarTimeSession() {
     for (size_t i = 0; i < 4; ++i) {
       bare.xyz(i, 1.0, 2.0, 3.0);
     }
-    const LidarTimeSession::Commit kept = session.commit(session.ingest(bare.view()));
-    check(kept.accept && !kept.just_locked, "unclassified points stay when point time is optional");
-    check(!session.locked(), "optional failure does not lock");
+    const IngestResult rejected = session.ingest(bare.view());
+    const LidarTimeSession::Commit dropped = session.commit(rejected);
+    check(!dropped.accept, "unclassified scan is dropped without a point-time option");
+    check(dropped.drop_reason == rejected.time.note, "drop reason is the ingest note");
+    check(!session.locked(), "a rejected scan does not lock");
   }
   {
-    LidarTimeSession session(IngestConfig{}, false);
+    LidarTimeSession session(IngestConfig{});
     CloudView empty;
     empty.header_stamp = kHeader;
     const LidarTimeSession::Commit dropped = session.commit(session.ingest(empty));
@@ -359,7 +361,7 @@ void testLidarTimeSession() {
     check(!session.locked(), "dropped points do not lock");
   }
   {
-    LidarTimeSession session(IngestConfig{}, false);
+    LidarTimeSession session(IngestConfig{});
     Builder shifted;
     fillTimed(shifted, kHeader, kHeader + 2.0, kHeader + 2.1);
     const LidarTimeSession::Commit first = session.commit(session.ingest(shifted.view()));

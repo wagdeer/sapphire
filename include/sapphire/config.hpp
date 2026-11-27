@@ -29,7 +29,7 @@ inline sensor::LidarTimeSession makeLidarTimeSession(const Config::Sensor::Lidar
   ingest.time_ref = lidar.time_ref;
   ingest.max_scan_duration = lidar.max_scan_duration;
   ingest.header_tolerance = lidar.header_tolerance;
-  return sensor::LidarTimeSession(ingest, lidar.require_point_time);
+  return sensor::LidarTimeSession(ingest);
 }
 
 }  // namespace sapphire
