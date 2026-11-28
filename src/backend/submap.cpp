@@ -603,7 +603,7 @@ class Submap::Impl {
           const auto optimized = trial.calculateEstimate();
           const double error = trial.getFactorsUnsafe().error(optimized);
           if (std::isfinite(error) && error <= solver_.getFactorsUnsafe().error(estimate) + 24.) {
-            if (spdlog::should_log(spdlog::level::debug)) {
+            if (spdlog::default_logger_raw()->should_log(spdlog::level::debug)) {
               const auto prior = estimate.at<gtsam::Pose3>(id);
               const auto posterior = optimized.at<gtsam::Pose3>(id);
               const auto turn = gtsam::Rot3::Logmap(posterior.rotation().compose(prior.rotation().inverse()));
@@ -686,7 +686,7 @@ class Submap::Impl {
           const double cost = trial.getFactorsUnsafe().error(result);
           if (std::isfinite(cost) && update.error(result) < 8. &&
               cost <= solver_.getFactorsUnsafe().error(old) + std::max(24., .04 * submaps_.size())) {
-            if (spdlog::should_log(spdlog::level::debug)) {
+            if (spdlog::default_logger_raw()->should_log(spdlog::level::debug)) {
               const auto prior = old.at<gtsam::Pose3>(id);
               const auto posterior = result.at<gtsam::Pose3>(id);
               const auto measured = old.at<gtsam::Pose3>(target_id).compose(measurement);

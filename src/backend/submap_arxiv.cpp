@@ -327,7 +327,7 @@ void SubmapArxiv::publishRevisit(std::size_t source, double stamp, const Isometr
     if (const auto fitted = moments.fit()) map->insert(cell, *fitted);
   }
   if (map->size() < 72) return;
-  if (spdlog::should_log(spdlog::level::debug)) {
+  if (spdlog::default_logger_raw()->should_log(spdlog::level::debug)) {
     std::string ids;
     for (const auto& block : blocks) ids += " " + std::to_string(block.id);
     spdlog::debug("[methodB] map {} {} {:.9f}{}", source, target.id, stamp, ids);

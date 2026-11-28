@@ -540,7 +540,7 @@ void Registration2::verifyRevisit(const RevisitTarget& target, double stamp, con
   if (!fit.reason) {
     const Pose local_from_odom = fit.corrected * observation.prediction.inverse();
     const Pose global_from_odom = target.global_from_target * local_from_odom;
-    if (spdlog::should_log(spdlog::level::debug)) {
+    if (spdlog::default_logger_raw()->should_log(spdlog::level::debug)) {
       spdlog::debug("[methodB] verify_scan {} {} {:.9f}", target.source_id, target.target_id, observation.stamp);
       const Eigen::Quaterniond graph(target.global_from_source.linear() * anchor.odom_pose.linear().transpose());
       const Eigen::Quaterniond correction(global_from_odom.linear());
