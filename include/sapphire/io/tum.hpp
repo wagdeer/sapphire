@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
-#include <sapphire/backend/pose_graph.hpp>
+#include <sapphire/types.hpp>
 #include <string>
 
 namespace sapphire {

@@ -1,3 +1,4 @@
+#include <sapphire/config.hpp>
 #include <sapphire/odometry/pipeline.hpp>
 #include <sapphire/odometry/pipeline2.hpp>
 #include <spdlog/spdlog.h>
@@ -18,7 +19,8 @@ OdometryResult applyGlobalCorrection(const OdomFrameSample& sample, const Isomet
 }  // namespace
 
 OdometryPipeline::OdometryPipeline(const Config& config)
-    : pgo_backend_(config), pipeline2_(std::make_unique<Pipeline2>(config, pgo_backend_)) {
+    : pgo_backend_((requireFreshMapDirectory(config.methodB.map_directory), config)),
+      pipeline2_(std::make_unique<Pipeline2>(config, pgo_backend_)) {
   spdlog::info("[pipeline] ready: methodB");
 }
 

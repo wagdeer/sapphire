@@ -1,0 +1,142 @@
+#include <chrono>
+#include <filesystem>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
+#include <sapphire/backend/pose_graph.hpp>
+#include <sapphire/mapping/voxelmap.hpp>
+
+namespace {
+
+[[noreturn]] void fail(const std::string& message) {
+  std::cerr << "FAILED: " << message << '\n';
+  std::exit(EXIT_FAILURE);
+}
+
+void expect(bool condition, const std::string& message) {
+  if (!condition) fail(message);
+}
+
+struct TemporaryDirectory {
+  std::filesystem::path path = std::filesystem::temp_directory_path() /
+                               ("sapphire-pose-graph-finalization-" +
+                                std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+  ~TemporaryDirectory() {
+    std::error_code error;
+    std::filesystem::remove_all(path, error);
+  }
+};
+
+sapphire::Config mappingConfig(const std::filesystem::path& directory) {
+  sapphire::Config config;
+  config.methodB.map_directory = directory.string();
+  return config;
+}
+
+sapphire::InertialFrame frameAt(double stamp, double x) {
+  sapphire::InertialFrame frame;
+  frame.frame.stamp = stamp;
+  frame.frame.odom = sapphire::Isometry3d::Identity();
+  frame.frame.odom.translation().x() = x;
+  frame.frame.cloud = std::make_shared<sapphire::PointCloud>();
+  return frame;
+}
+
+sapphire::OdomFrameSample sampleAt(double stamp, double x) {
+  sapphire::OdomFrameSample sample;
+  sample.stamp = stamp;
+  sample.T_odom_lidar = sapphire::Isometry3d::Identity();
+  sample.T_odom_lidar.translation().x() = x;
+  sample.converged = true;
+  return sample;
+}
+
+}  // namespace
+
+namespace sapphire {
+
+class PoseGraphFinalizationTest {
+ public:
+  static std::unique_ptr<PoseGraphBackend> open(const Config& config) {
+    return std::unique_ptr<PoseGraphBackend>(new PoseGraphBackend(config));
+  }
+
+  static bool submit(PoseGraphBackend& backend, InertialFrame frame) { return backend.addInertialFrame(std::move(frame)); }
+};
+
+}  // namespace sapphire
+
+namespace {
+
+void testQueuedFramesDrainAndSeal() {
+  TemporaryDirectory directory;
+  auto backend = sapphire::PoseGraphFinalizationTest::open(mappingConfig(directory.path));
+  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(1.0, 0.0)), "the first mapping frame is queued");
+  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(2.0, 1.0)), "the second mapping frame is queued");
+  backend->recordOdometrySample(sampleAt(1.0, 0.0));
+  backend->recordOdometrySample(sampleAt(1.5, 0.5));
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  const auto open_stats = backend->stats();
+  expect(open_stats.keyframes == 2, "both frames stay queued before finish");
+  expect(open_stats.dropped_frames == 0, "the queue accepts both frames");
+  expect(open_stats.optimized_poses == 0, "the open submap stays unsealed before finish");
+  expect(backend->snapshot().optimized_poses.empty(), "no snapshot is built before it is requested");
+  expect(backend->latestGlobalMap() == nullptr, "no global map is built before it is requested");
+  const auto live = backend->mapTrajectory();
+  expect(live.samples.size() == 2, "mapTrajectory stays readable while the worker is running");
+
+  backend->finish();
+  const auto sealed = backend->stats();
+  expect(sealed.keyframes == 2, "finish keeps the queued frame count");
+  expect(sealed.optimized_poses == 2, "finish drains the queue and seals both frames");
+  const auto snapshot = backend->snapshot();
+  expect(snapshot.optimized_poses.size() == 2, "finish requests the final snapshot before stop");
+  expect(snapshot.stats.optimized_poses == sealed.optimized_poses, "the final snapshot reports the sealed poses");
+  expect(backend->latestGlobalMap() != nullptr, "finish requests the final global map before stop");
+
+  const auto trajectory = backend->mapTrajectory();
+  expect(trajectory.samples.size() == 2, "the final trajectory is readable after finish returns");
+  expect(trajectory.samples[0].stamp < trajectory.samples[1].stamp, "the final trajectory stamps increase");
+  expect(trajectory.samples[0].T_map_lidar.matrix().allFinite() && trajectory.samples[1].T_map_lidar.matrix().allFinite(),
+         "the final trajectory poses are finite");
+
+  backend->finish();
+  expect(backend->mapTrajectory().samples.size() == 2, "a second finish leaves the trajectory readable");
+}
+
+void testWorkerExceptionReachesCaller() {
+  TemporaryDirectory directory;
+  auto backend = sapphire::PoseGraphFinalizationTest::open(mappingConfig(directory.path));
+  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(std::numeric_limits<double>::quiet_NaN(), 0.0)),
+         "an invalid frame is still queued for the worker");
+
+  bool first = false;
+  try {
+    backend->finish();
+  } catch (const std::runtime_error& error) {
+    first = std::string(error.what()).find("invalid or unordered mapping frame") != std::string::npos;
+  }
+  expect(first, "finish rethrows the worker exception");
+
+  bool second = false;
+  try {
+    backend->finish();
+  } catch (const std::runtime_error& error) {
+    second = std::string(error.what()).find("invalid or unordered mapping frame") != std::string::npos;
+  }
+  expect(second, "a later finish rethrows the same worker exception");
+}
+
+}  // namespace
+
+int main() {
+  testQueuedFramesDrainAndSeal();
+  testWorkerExceptionReachesCaller();
+  std::cout << "All pose graph finalization tests passed\n";
+  return EXIT_SUCCESS;
+}

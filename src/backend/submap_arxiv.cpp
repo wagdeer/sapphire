@@ -1,4 +1,5 @@
 #include <sapphire/backend/submap_arxiv.hpp>
+#include <sapphire/config.hpp>
 
 #include <spdlog/spdlog.h>
 
@@ -90,6 +91,7 @@ class SubmapArxiv::Impl {
  public:
   explicit Impl(const std::filesystem::path& directory)
       : blocks_(directory / "blocks"), places_(directory / "places") {
+    requireFreshMapDirectory(directory);
     std::filesystem::create_directories(directory);
     if (!std::filesystem::create_directory(blocks_)) throw std::runtime_error("map directory already contains blocks");
     if (!std::filesystem::create_directory(places_)) throw std::runtime_error("submap place index already exists");

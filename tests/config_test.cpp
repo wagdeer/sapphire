@@ -30,31 +30,16 @@ void expectNear(double actual, double expected, const std::string& message) {
 void expectSameAlgorithm(const sapphire::Config& reference, const sapphire::Config& candidate, const std::string& profile) {
   const auto same = [&profile](bool condition, const std::string& field) { expect(condition, profile + ": non-uniform algorithm field " + field); };
   expectNear(candidate.odometry.voxel_size, reference.odometry.voxel_size, profile + ": odometry.voxel_size must match");
-  expectNear(candidate.odometry.submap.splitting_distance, reference.odometry.submap.splitting_distance,
-             profile + ": submap.splitting_distance must match");
-  expectNear(candidate.odometry.submap.splitting_rotation, reference.odometry.submap.splitting_rotation,
-             profile + ": submap.splitting_rotation must match");
-  expectNear(candidate.odometry.submap.voxel_size, reference.odometry.submap.voxel_size, profile + ": submap.voxel_size must match");
-  same(candidate.odometry.submap.max_keyframes == reference.odometry.submap.max_keyframes, "submap.max_keyframes");
-  same(candidate.odometry.submap.recovery_after_rejections == reference.odometry.submap.recovery_after_rejections,
-       "submap.recovery_after_rejections");
-  expectNear(candidate.registration.gicp.max_correspondence_dist, reference.registration.gicp.max_correspondence_dist,
-             profile + ": gicp.max_correspondence_dist must match");
-  expectNear(candidate.registration.vgicp.voxel_resolution, reference.registration.vgicp.voxel_resolution,
-             profile + ": vgicp.voxel_resolution must match");
-  expectNear(candidate.pgo.keyframe_distance, reference.pgo.keyframe_distance, profile + ": pgo.keyframe_distance must match");
-  expectNear(candidate.pgo.keyframe_rotation, reference.pgo.keyframe_rotation, profile + ": pgo.keyframe_rotation must match");
-  expectNear(candidate.pgo.source_voxel_size, reference.pgo.source_voxel_size, profile + ": pgo.source_voxel_size must match");
-  expectNear(candidate.pgo.target_voxel_size, reference.pgo.target_voxel_size, profile + ": pgo.target_voxel_size must match");
-  expectNear(candidate.pgo.source_travel_radius_m, reference.pgo.source_travel_radius_m, profile + ": pgo.source_travel_radius_m must match");
-  expectNear(candidate.pgo.source_max_range_m, reference.pgo.source_max_range_m, profile + ": pgo.source_max_range_m must match");
+  expectNear(candidate.methodB.max_range_m, reference.methodB.max_range_m, profile + ": methodB.max_range_m must match");
+  expectNear(candidate.methodB.map_range_m, reference.methodB.map_range_m, profile + ": methodB.map_range_m must match");
+  same(candidate.methodB.voxel_capacity == reference.methodB.voxel_capacity, "methodB.voxel_capacity");
+  same(candidate.methodB.local_feedback == reference.methodB.local_feedback, "methodB.local_feedback");
+  same(candidate.methodB.local_feedback_ba == reference.methodB.local_feedback_ba, "methodB.local_feedback_ba");
+  same(candidate.methodB.gravity_aligned_output == reference.methodB.gravity_aligned_output, "methodB.gravity_aligned_output");
+  expect(candidate.methodB.map_directory.empty(), profile + ": map directory is not read from TOML");
+  expect(!candidate.methodB.enabled, profile + ": methodB.enabled is not a switch");
+  expect(!candidate.pgo.enabled, profile + ": pgo.enabled is not read");
   expectNear(candidate.pgo.map_voxel_size, reference.pgo.map_voxel_size, profile + ": pgo.map_voxel_size must match");
-  same(candidate.pgo.lidar_max_iterations == reference.pgo.lidar_max_iterations, "pgo.lidar_max_iterations");
-  same(candidate.pgo.map_frame_stride == reference.pgo.map_frame_stride, "pgo.map_frame_stride");
-  same(candidate.pgo.occupancy.enabled == reference.pgo.occupancy.enabled && candidate.pgo.occupancy.enabled == false, "pgo.occupancy.enabled");
-  expectNear(candidate.pgo.occupancy.h_clearance, reference.pgo.occupancy.h_clearance, profile + ": occupancy.h_clearance must match");
-  expectNear(candidate.pgo.occupancy.ground_margin, reference.pgo.occupancy.ground_margin, profile + ": occupancy.ground_margin must match");
-  expectNear(candidate.pgo.occupancy.cloud_voxel_size, reference.pgo.occupancy.cloud_voxel_size, profile + ": occupancy.cloud_voxel_size must match");
 }
 
 std::filesystem::path writeConfig(const std::string& filename, const std::string& contents) {
@@ -87,53 +72,22 @@ void testProjectConfig() {
   const auto config = sapphire::loadConfig(std::filesystem::path(SAPPHIRE_SOURCE_DIR) / "cfg" / "mid360.toml");
 
   expectNear(config.imu.init.gravity_mag, 9.80665, "gravity value");
-  expect(config.imu.init.min_samples == 100, "IMU init sample count");
-  expectNear(config.imu.init.timeout_sec, 5.0, "IMU init timeout");
-  expectNear(config.imu.noise.gyro_noise_density, 0.000152, "gyro noise value");
-  expectNear(config.odometry.observer.position_gain, 4.5, "observer position gain");
-  expectNear(config.odometry.observer.velocity_gain, 11.25, "observer velocity gain");
-  expectNear(config.odometry.observer.orientation_gain, 4.0, "observer orientation gain");
-  expectNear(config.odometry.observer.accel_bias_gain, 2.25, "observer accelerometer bias gain");
-  expectNear(config.odometry.observer.gyro_bias_gain, 1.0, "observer gyroscope bias gain");
-  expectNear(config.odometry.voxel_size, 0.25, "GICP source voxel size");
+  expectNear(config.odometry.voxel_size, 0.25, "deskewed-scan voxel size");
   expectNear(config.odometry.crop_box.min_x, -0.5, "crop box minimum X");
-  expectNear(config.odometry.submap.splitting_distance, 2.0, "submap keyframe translation threshold");
-  expectNear(config.odometry.submap.splitting_rotation, 0.7853981633974483, "submap keyframe rotation threshold");
-  expect(config.odometry.submap.max_keyframes == 10, "submap nearest-keyframe count");
-  expectNear(config.odometry.submap.voxel_size, 0.25, "submap target voxel size");
-  expect(config.registration.type == "VGICP", "registration backend");
-  expect(config.registration.gicp.max_iterations == 32, "GICP maximum iterations");
-  expectNear(config.registration.gicp.max_correspondence_dist, 0.5, "GICP correspondence distance");
-  expectNear(config.registration.vgicp.voxel_resolution, 0.5, "VGICP voxel resolution");
-  expect(config.pgo.enabled, "PGO must be enabled in the Mid-360 profile");
-  expectNear(config.pgo.keyframe_distance, 1.5, "PGO keyframe translation threshold");
-  expectNear(config.pgo.keyframe_rotation, 0.5235987756, "PGO keyframe rotation threshold");
-  expectNear(config.pgo.loop_search_radius, 30.0, "PGO loop search radius");
-  expect(config.pgo.lidar_min_inliers == 64, "PGO loop minimum inliers");
-  expect(config.pgo.lidar_max_iterations == 32, "PGO loop maximum iterations");
-  expectNear(config.pgo.lidar_max_correspondence_m, 2.0, "PGO loop correspondence distance");
-  expectNear(config.pgo.lidar_min_overlap, 0.5, "PGO loop minimum overlap");
-  expectNear(config.pgo.lidar_max_fitness_m2, 0.5, "PGO loop maximum fitness");
-  expectNear(config.pgo.lidar_translation_sigma_m, 0.2, "PGO loop translation sigma floor");
-  expectNear(config.pgo.lidar_rotation_sigma_rad, 0.1, "PGO loop rotation sigma floor");
-  expectNear(config.pgo.max_constraint_error_sigma, 3.0, "PGO loop residual rejection threshold");
-  expect(config.pgo.map_frame_stride == 3, "PGO sparse-map frame stride");
+  expectNear(config.methodB.max_range_m, 0.0, "methodB max_range_m default");
+  expectNear(config.methodB.map_range_m, 30.0, "methodB map_range_m default");
+  expect(config.methodB.voxel_capacity == 350000, "methodB voxel_capacity default");
+  expect(!config.methodB.local_feedback, "methodB local_feedback default");
+  expect(config.methodB.local_feedback_ba, "methodB local_feedback_ba default");
+  expect(!config.methodB.gravity_aligned_output, "methodB gravity_aligned_output default");
+  expect(!config.methodB.enabled, "methodB.enabled is not read");
+  expect(config.methodB.map_directory.empty(), "map directory is not read from TOML");
+  expect(!config.pgo.enabled, "pgo.enabled is not read");
   expectNear(config.pgo.map_voxel_size, 0.8, "PGO sparse-map voxel size");
-  expectNear(config.pgo.source_voxel_size, 0.4, "PGO query voxel size");
-  expectNear(config.pgo.source_travel_radius_m, 10.0, "PGO query travel window");
-  expectNear(config.pgo.source_max_range_m, 20.0, "PGO query body-frame range gate");
-  expect(config.pgo.source_max_frames == 256, "PGO query window frame cap");
   expect(config.sensor.lidar.time_field == "auto", "Mid-360 profile leaves time_field automatic");
   expect(config.sensor.lidar.time_unit == "auto", "Mid-360 profile leaves time_unit automatic");
   expect(config.sensor.lidar.time_ref == "auto", "Mid-360 profile leaves time_ref automatic");
   expectNear(config.sensor.lidar.max_scan_duration, 0.5, "Mid-360 profile uses the 0.5 s scan window");
-  expect(!config.sensor.lidar.require_point_time, "Mid-360 profile keeps frames when time classification fails");
-  expect(config.sensor.imu.accel_unit == "auto", "Mid-360 profile leaves accel_unit automatic");
-  expect(!config.pgo.occupancy.enabled, "default Mid-360 profile keeps occupancy off");
-  expectNear(config.pgo.occupancy.resolution, 0.1, "occupancy resolution");
-  expectNear(config.pgo.occupancy.h_clearance, 2.0, "occupancy h_clearance");
-  expectNear(config.pgo.occupancy.ground_margin, 0.0, "occupancy ground_margin");
-  expectNear(config.pgo.occupancy.d_max, 3.0, "occupancy d_max");
   expect(config.extrinsics.T_imu_lidar.matrix().isApprox(Eigen::Matrix4d::Identity(), 1e-12), "referenced DLIO extrinsic must be identity");
 }
 
@@ -168,41 +122,26 @@ void testSensorLidarDefaultsWithoutSection() {
   expect(config.sensor.lidar.time_ref == "auto", "missing sensor.lidar keeps time_ref auto");
   expectNear(config.sensor.lidar.max_scan_duration, 0.5, "missing sensor.lidar keeps max_scan_duration at 0.5");
   expectNear(config.sensor.lidar.header_tolerance, 0.5, "missing sensor.lidar keeps header_tolerance at 0.5");
-  expect(!config.sensor.lidar.require_point_time, "missing sensor.lidar does not require point time");
-  expect(config.sensor.imu.accel_unit == "auto", "missing sensor.imu keeps accel_unit auto");
   expect(config.output.trajectory_dir.empty(), "missing output keeps the TUM dump disabled");
   expect(config.output.trajectory_file == "trajectory.tum", "missing output keeps the default TUM file name");
   expect(sapphire::trajectoryOutputPath(config).empty(), "disabled dump has no output path");
 }
 
-void testExplicitAccelUnit() {
-  const auto path =
-      writeConfig("sapphire_config_accel_unit.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") + "[sensor.imu]\naccel_unit = \"g\"\n");
+void testLegacyAccelUnitIgnored() {
+  const auto path = writeConfig("sapphire_config_accel_unit.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
+                                                                     "[sensor.imu]\naccel_unit = \"meters\"\n"
+                                                                     "[odometry.eskf]\nsigma_rotation = 0.02\n"
+                                                                     "chart = \"gal3_right\"\n");
   const auto config = sapphire::loadConfig(path);
   std::filesystem::remove(path);
-  expect(config.sensor.imu.accel_unit == "g", "sensor.imu.accel_unit must override the default");
-}
-
-void testInvalidAccelUnitRejected() {
-  const auto path =
-      writeConfig("sapphire_config_bad_accel_unit.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") + "[sensor.imu]\naccel_unit = \"meters\"\n");
-  bool threw = false;
-  try {
-    (void)sapphire::loadConfig(path);
-  } catch (const std::invalid_argument&) {
-    threw = true;
-  }
-  std::filesystem::remove(path);
-  expect(threw, "unknown accel_unit must be rejected");
+  expectNear(config.imu.init.gravity_mag, 9.80665, "legacy ESKF and accel_unit keys do not block loading");
 }
 
 void testTrajectoryOutputPath() {
   const auto path = writeConfig("sapphire_config_trajectory_output.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
                                                                               "[output]\n"
                                                                               "trajectory_dir = \"/tmp/estimates\"\n"
-                                                                              "trajectory_file = \"sapphire/S3E_Dormitory_1/alpha.tum\"\n"
-                                                                              "[pgo]\n"
-                                                                              "enabled = true\n");
+                                                                              "trajectory_file = \"sapphire/S3E_Dormitory_1/alpha.tum\"\n");
   const auto config = sapphire::loadConfig(path);
   std::filesystem::remove(path);
   expect(config.output.trajectory_dir == "/tmp/estimates", "output.trajectory_dir must be parsed");
@@ -211,24 +150,51 @@ void testTrajectoryOutputPath() {
          "TUM path joins the configured directory and file");
 }
 
-void testTrajectoryPathRequiresPgo() {
+void testTrajectoryPathWithoutPgoEnabled() {
   const auto path = writeConfig("sapphire_config_trajectory_without_pgo.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
                                                                                    "[output]\n"
                                                                                    "trajectory_dir = \"/tmp/estimates\"\n"
                                                                                    "[pgo]\n"
                                                                                    "enabled = false\n");
-  bool threw = false;
-  std::string message;
-  try {
-    (void)sapphire::loadConfig(path);
-  } catch (const std::invalid_argument& error) {
-    threw = true;
-    message = error.what();
-  }
+  const auto config = sapphire::loadConfig(path);
   std::filesystem::remove(path);
-  expect(threw, "trajectory_dir with pgo.enabled = false must be rejected");
-  expect(message.find("trajectory_dir") != std::string::npos && message.find("pgo.enabled") != std::string::npos,
-         "the rejection must name trajectory_dir and pgo.enabled");
+  expect(!config.pgo.enabled, "pgo.enabled is not read");
+  expect(config.output.trajectory_dir == "/tmp/estimates", "trajectory_dir loads without pgo.enabled");
+}
+
+void testMethodBProfileDoesNotNeedTheSwitch() {
+  const auto path = writeConfig("sapphire_config_method_b_shape.toml",
+                                "[imu]\n"
+                                "gravity = 9.81\n"
+                                "[methodB]\n"
+                                "max_range_m = 12\n"
+                                "map_range_m = 40\n"
+                                "voxel_capacity = 1000\n"
+                                "local_feedback = true\n"
+                                "local_feedback_ba = false\n"
+                                "gravity_aligned_output = true\n"
+                                "enabled = true\n"
+                                "map_directory = \"from-toml\"\n"
+                                "[odometry]\n"
+                                "voxel_size = 0.3\n"
+                                "[pgo]\n"
+                                "map_voxel_size = 0.5\n"
+                                "[extrinsics.T_imu_lidar]\n"
+                                "translation = [0.0, 0.0, 0.0]\n"
+                                "rotation_xyzw = [0.0, 0.0, 0.0, 1.0]\n");
+  const auto config = sapphire::loadConfig(path);
+  std::filesystem::remove(path);
+  expectNear(config.imu.init.gravity_mag, 9.81, "method B profile gravity");
+  expectNear(config.methodB.max_range_m, 12.0, "method B profile max_range_m");
+  expectNear(config.methodB.map_range_m, 40.0, "method B profile map_range_m");
+  expect(config.methodB.voxel_capacity == 1000, "method B profile voxel_capacity");
+  expect(config.methodB.local_feedback && !config.methodB.local_feedback_ba && config.methodB.gravity_aligned_output,
+         "method B profile feedback flags");
+  expect(!config.methodB.enabled, "methodB.enabled is not required and is not read");
+  expect(config.methodB.map_directory.empty(), "methodB.map_directory is not read from TOML");
+  expect(!config.pgo.enabled, "a method B profile does not need pgo.enabled");
+  expectNear(config.pgo.map_voxel_size, 0.5, "method B profile map voxel size");
+  expectNear(config.odometry.voxel_size, 0.3, "method B profile odometry voxel size");
 }
 
 constexpr auto kNcltProfile = "nclt.toml";
@@ -262,10 +228,24 @@ void testMethodBProfiles() {
   for (const auto* profile : {kNcltProfile, "hilti_2022_handheld.toml", "s3e_alpha.toml"}) {
     const auto main = sapphire::loadConfig(cfg / profile);
     const auto method_b = sapphire::loadConfig(cfg / "cfg_b" / profile);
-    expect(!main.methodB.enabled, "main profile must select the original pipeline");
-    expect(method_b.methodB.enabled && method_b.pgo.enabled, "methodB must start the pose graph");
-    expect(!method_b.methodB.map_directory.empty(), "methodB needs a map directory");
+    expect(!main.methodB.enabled && !method_b.methodB.enabled, "methodB.enabled is not a switch");
+    expect(!main.pgo.enabled && !method_b.pgo.enabled, "pgo.enabled is not read");
+    expect(main.methodB.map_directory.empty() && method_b.methodB.map_directory.empty(), "map directory is not read from TOML");
     expectNear(method_b.imu.init.gravity_mag, main.imu.init.gravity_mag, "shared gravity");
+    if (std::string(profile) == kNcltProfile) {
+      expectNear(method_b.methodB.max_range_m, 40.0, "nclt methodB max_range_m");
+      expect(method_b.methodB.local_feedback && !method_b.methodB.local_feedback_ba && method_b.methodB.gravity_aligned_output,
+             "nclt methodB feedback flags");
+    } else if (std::string(profile) == "s3e_alpha.toml") {
+      expectNear(method_b.methodB.map_range_m, 80.0, "s3e methodB map_range_m");
+      expect(method_b.methodB.local_feedback && !method_b.methodB.local_feedback_ba && method_b.methodB.gravity_aligned_output,
+             "s3e methodB feedback flags");
+    } else {
+      expectNear(method_b.methodB.max_range_m, 0.0, "hilti methodB max_range_m default");
+      expectNear(method_b.methodB.map_range_m, 30.0, "hilti methodB map_range_m default");
+      expect(!method_b.methodB.local_feedback && method_b.methodB.local_feedback_ba && !method_b.methodB.gravity_aligned_output,
+             "hilti methodB feedback defaults");
+    }
     const auto& main_box = main.odometry.crop_box;
     const auto& method_box = method_b.odometry.crop_box;
     expectNear(method_box.min_x, main_box.min_x, "shared crop minimum X");
@@ -321,9 +301,20 @@ void expectSchemaError(const std::string& contents, const std::string& filename,
 
 void testWrongOptionalTypeRejected() {
   const std::string contents = validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
-                               "[pgo]\n"
-                               "enabled = \"true\"\n";
-  expectSchemaError(contents, "sapphire_config_pgo_enabled_string.toml", "enabled = \"true\"", "pgo.enabled", "boolean");
+                               "[methodB]\n"
+                               "local_feedback = \"true\"\n";
+  expectSchemaError(contents, "sapphire_config_method_b_feedback_string.toml", "local_feedback = \"true\"", "methodB.local_feedback", "boolean");
+}
+
+void testRetiredOccupancySectionIgnored() {
+  const auto path = writeConfig("sapphire_config_retired_occupancy.toml", validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
+                                                                             "[pgo.occupancy]\n"
+                                                                             "enabled = \"yes\"\n"
+                                                                             "resolution = true\n"
+                                                                             "extra = 1\n");
+  const auto config = sapphire::loadConfig(path);
+  std::filesystem::remove(path);
+  expectNear(config.pgo.map_voxel_size, 0.8, "retired occupancy keys do not block loading");
 }
 
 void testUnknownKeyRejected() {
@@ -340,7 +331,6 @@ void testLidarTimeSessionCopiesSchema() {
   config.sensor.lidar.time_ref = "relative";
   config.sensor.lidar.max_scan_duration = 0.2;
   config.sensor.lidar.header_tolerance = 0.25;
-  config.sensor.lidar.require_point_time = true;
 
   const sapphire::sensor::LidarTimeSession session = sapphire::makeLidarTimeSession(config.sensor.lidar);
   expect(session.config().time_field == "timestamp", "session copies time_field");
@@ -375,10 +365,10 @@ void testMissingFieldRejected() {
 
 int main() {
   testSensorLidarDefaultsWithoutSection();
-  testExplicitAccelUnit();
-  testInvalidAccelUnitRejected();
+  testLegacyAccelUnitIgnored();
   testTrajectoryOutputPath();
-  testTrajectoryPathRequiresPgo();
+  testTrajectoryPathWithoutPgoEnabled();
+  testMethodBProfileDoesNotNeedTheSwitch();
   testShippedProfilesLoad();
   testMethodBProfiles();
   testTrajectoryFileMustStayRelative();
@@ -386,6 +376,7 @@ int main() {
   testQuaternionNormalization();
   testInvalidGravityRejected();
   testWrongOptionalTypeRejected();
+  testRetiredOccupancySectionIgnored();
   testUnknownKeyRejected();
   testLidarTimeSessionCopiesSchema();
   testMissingFieldRejected();

@@ -74,8 +74,6 @@ class OdometryPipeline {
   void requestPoseGraphSnapshot() { pgo_backend_.requestSnapshot(); }
   void requestPoseGraphMap() { pgo_backend_.requestGlobalMap(); }
   PointCloudConstPtr latestPoseGraphMap() const { return pgo_backend_.latestGlobalMap(); }
-  void requestOccupancyGrid() { pgo_backend_.requestOccupancyGrid(); }
-  std::shared_ptr<const OccupancyGridMsg> latestOccupancyGrid() const { return pgo_backend_.latestOccupancyGrid(); }
 
  private:
   PoseGraphBackend pgo_backend_;

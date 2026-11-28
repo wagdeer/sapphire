@@ -71,7 +71,6 @@ add_library(sapphire STATIC
     src/odometry/pipeline2.cpp
     src/odometry/registration2.cpp
     src/odometry/ieskf.cpp
-    src/mapping/occupancy_grid.cpp
     src/odometry/pipeline.cpp
     src/odometry/voxel_filter.cpp
 )
@@ -144,6 +143,13 @@ if(BUILD_TESTING)
     sapphire_enable_release_ipo(sapphire_config_test)
     add_test(NAME sapphire_config_test COMMAND sapphire_config_test)
 
+    add_executable(sapphire_map_directory_test
+        tests/map_directory_test.cpp
+    )
+    target_link_libraries(sapphire_map_directory_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_map_directory_test)
+    add_test(NAME sapphire_map_directory_test COMMAND sapphire_map_directory_test)
+
     add_executable(sapphire_ring_buffer_test
         tests/ring_buffer_test.cpp
     )
@@ -154,22 +160,19 @@ if(BUILD_TESTING)
         COMMAND sapphire_ring_buffer_test
     )
 
-    add_executable(sapphire_pose_graph_test
-        tests/pose_graph_test.cpp
+    add_executable(sapphire_pose_graph_finalization_test
+        tests/pose_graph_finalization_test.cpp
     )
-    target_link_libraries(sapphire_pose_graph_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_pose_graph_test)
-    add_test(NAME sapphire_pose_graph_test COMMAND sapphire_pose_graph_test)
+    target_link_libraries(sapphire_pose_graph_finalization_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_pose_graph_finalization_test)
+    add_test(NAME sapphire_pose_graph_finalization_test COMMAND sapphire_pose_graph_finalization_test)
 
-    add_executable(sapphire_occupancy_grid_test
-        tests/occupancy_grid_test.cpp
+    add_executable(sapphire_pipeline_finalization_test
+        tests/pipeline_finalization_test.cpp
     )
-    target_link_libraries(sapphire_occupancy_grid_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_occupancy_grid_test)
-    add_test(
-        NAME sapphire_occupancy_grid_test
-        COMMAND sapphire_occupancy_grid_test
-    )
+    target_link_libraries(sapphire_pipeline_finalization_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_pipeline_finalization_test)
+    add_test(NAME sapphire_pipeline_finalization_test COMMAND sapphire_pipeline_finalization_test)
 
     add_executable(sapphire_voxel_filter_test
         tests/voxel_filter_test.cpp
