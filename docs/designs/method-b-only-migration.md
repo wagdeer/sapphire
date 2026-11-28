@@ -92,8 +92,9 @@ and do not start Segment 1 while unrelated code changes are present.
 ### Completion status
 
 This list is the landed state. A later Phase or Decision that still tells
-the reader to do one of these items is stale. Segments 4–6 stay not started.
-The next segment is Segment 4.
+the reader to do one of these items is stale. Segments 5–6 stay not started.
+The next segment is Segment 5. Segment 4 is done in the working tree and is
+not committed.
 
 **Segment 1: Core frontend — done, committed.** `OdometryPipeline` always
 calls the existing `Pipeline2`. The old frontend sources and the tests that
@@ -101,20 +102,23 @@ existed only for them are deleted. Class names are unchanged. `pushLidar`
 takes only the point cloud. Commits: core `8c69bc6`, ROS1 `0d18a43`, ROS2
 `8bee283`.
 
-**Segment 2: Configuration loader — done, not committed.** The loader keeps
+**Segment 2: Configuration loader — done, committed.** The loader keeps
 only the keys Method B still reads. `methodB.map_directory` is not read from
 TOML. The caller sets it before constructing `OdometryPipeline`. An empty
 directory and a non-empty directory are both rejected before mapping starts.
 `methodB.enabled` is no longer read as a switch. The Method B worker still
 starts when `pgo.enabled` is absent. The root TOML profiles and `cfg/cfg_b`
 are unchanged. Old keys, including ESKF and `[pgo.occupancy]`, are ignored
-and not rejected. Other unknown keys are still rejected.
+and not rejected. Other unknown keys are still rejected. Commit: core
+`d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`.
 
-**Replay `map_directory` parameter — done, not committed. Not Segment 4.**
+**Replay `map_directory` parameter — done, committed. Not Segment 4.**
 Both ROS wrappers take a caller parameter `map_directory`. ROS1
 `sapphire.launch` and `hilti_2022_handheld.launch` pass it into the node.
-Shutdown order is unchanged. `finishMapping()` is still called at the same
-time as before.
+ROS 2 `sapphire.launch.py` passes it into the node. Commits: ROS1
+`b1de172756b85271cc9c7b2d8e3c496d7292f0a4`, ROS2
+`0568b8bc23cb32f10d7ea4f2b7be22d066401d88`. That commit did not change
+shutdown order. Segment 4 below does, and it is not committed.
 
 **Occupancy grid — removed.** Removed from the module:
 `occupancy_grid.hpp`, `occupancy_grid.cpp`, `occupancy_grid_test.cpp`,
@@ -135,10 +139,12 @@ empty map are still not published. Changed in
 `src/sapphire_ros2/src/sapphire_ros.cpp`. ROS 1 is catkin-built into
 `devel_ros1`. After that change, HILTI 2022 `exp14_basement_2` had 734
 poses over 73.3 s, and ATE RMSE was still 0.058 m. This is not the Segment
-4 shutdown order. `finishMapping()` is still called at the same time as
-before.
+4 shutdown order. The same ROS commits as the `map_directory` parameter
+above include this publisher change. Those commits left `finishMapping()`
+at its previous call site. Segment 4 moves that call, and it is not
+committed.
 
-**Segment 3: Mapping backend finalization — done, not committed.** The
+**Segment 3: Mapping backend finalization — done, committed.** The
 original GICP pose graph and the branches taken when `submap_state_` was
 null were already gone; that deletion was not repeated. `pose_graph.cpp`
 keeps `SubmapState`, worker drain, snapshots, and map export. `Submap`
@@ -155,14 +161,30 @@ it. `tests/pose_graph_test.cpp` stays deleted. The new tests are
 `tests/pipeline_finalization_test.cpp`. Noetic
 `/tmp/sapphire-method-b-noetic` and Humble
 `/tmp/sapphire-method-b-humble` each passed `ctest` 11/11, including both
-finalization tests. Nothing was installed over the live prefixes. Segment
-4 is not started: ROS shutdown order is unchanged, and `finishMapping()`
-is still called at the same time as before. The `exp09_cupola` divergence
-below was not changed.
+finalization tests. Nothing was installed over the live prefixes. Commit:
+core `d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`, together with Segment 2,
+the occupancy-grid deletion, the old GICP pose-graph deletion, and
+`requireFreshMapDirectory`. The `exp09_cupola` divergence below was not
+changed.
 
-**Segment 4: ROS shutdown — not started.** The `map_directory` parameter
-above is not this segment. The PGO topic publishers above are not this
-segment.
+**Segment 4: ROS shutdown — done, not committed.** The `map_directory`
+parameter above is not this segment. The PGO topic publishers above are not
+this segment. `cfg/cfg_b`, root profiles, and replay scripts were not
+changed. Both wrappers now stop accepting LiDAR and IMU, call
+`pipeline_->finishMapping()`, and only after that call returns read the
+final snapshot, map, and trajectory, publish those outputs, and write the
+TUM file. `TrajectorySaveStatus::Empty` fails shutdown. The name
+`finishMapping()` is unchanged. ROS 1 `catkin build sapphire_ros1` succeeded
+in `sapphire_ros1_dev` (`/workspace/build_ros1`, `/workspace/devel_ros1`).
+ROS 2 was configured and built in `/tmp/sapphire-ros2-method-b`;
+`sapphire_ros_node` linked, and nothing was installed over the live Humble
+prefix. `src/sapphire_ros2/CATKIN_IGNORE` stayed in place.
+`sapphire_wrapper_contract_test` passed in both containers: the ROS 1
+`sapphire.launch` and `hilti_2022_handheld.launch` files and the ROS 2
+`sapphire.launch.py` file pass `map_directory`, and `saveMapTrajectory` is
+after `finishMapping()` returns. Four unrelated `spdlog::should_log` edits
+in `submap.cpp`, `submap_arxiv.cpp`, and `registration2.cpp` remain
+uncommitted and are not part of this segment.
 
 **Segment 5: Tests and build dependencies — not started.**
 

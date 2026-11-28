@@ -133,6 +133,15 @@ if(BUILD_TESTING)
     sapphire_enable_release_ipo(sapphire_tum_test)
     add_test(NAME sapphire_tum_test COMMAND sapphire_tum_test)
 
+    add_executable(sapphire_wrapper_contract_test
+        tests/wrapper_contract_test.cpp
+    )
+    target_compile_definitions(sapphire_wrapper_contract_test PRIVATE
+        SAPPHIRE_WORKSPACE_SRC="${CMAKE_CURRENT_SOURCE_DIR}/.."
+    )
+    sapphire_enable_release_ipo(sapphire_wrapper_contract_test)
+    add_test(NAME sapphire_wrapper_contract_test COMMAND sapphire_wrapper_contract_test)
+
     add_executable(sapphire_config_test
         tests/config_test.cpp
     )
