@@ -10,11 +10,9 @@
 
 namespace sapphire {
 
-class Pipeline2;
-
 /// OdometryPipeline — public LiDAR-inertial odometry API.
 ///
-/// The body is the existing Pipeline2. Scan time comes from point timestamps.
+/// The implementation lives in this class. Scan time comes from point timestamps.
 /// Zero ROS dependency, pure C++17 + Eigen.
 class OdometryPipeline {
  public:
@@ -76,8 +74,12 @@ class OdometryPipeline {
   PointCloudConstPtr latestPoseGraphMap() const { return pgo_backend_.latestGlobalMap(); }
 
  private:
+  class Impl;
+  bool submitInertialFrame(InertialFrame&& frame);
+  void publishLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom);
+
   PoseGraphBackend pgo_backend_;
-  std::unique_ptr<Pipeline2> pipeline2_;
+  std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace sapphire

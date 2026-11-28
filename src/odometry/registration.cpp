@@ -1,4 +1,4 @@
-#include <sapphire/odometry/registration2.hpp>
+#include <sapphire/odometry/registration.hpp>
 
 #include <Eigen/Cholesky>
 #include <Eigen/Eigenvalues>
@@ -72,13 +72,13 @@ inline bool compute_error(const std::array<double, 4>& abcd, const V3& point, co
 
 }  // namespace
 
-Registration2::VoxelSampler::VoxelSampler(float leaf_size) : voxel_size_(leaf_size), inv_voxel_size_(1.0f / leaf_size) {
+Registration::VoxelSampler::VoxelSampler(float leaf_size) : voxel_size_(leaf_size), inv_voxel_size_(1.0f / leaf_size) {
   dist2_.reserve(10000);
   points_.reserve(10000);
   voxel_map_.reserve(10000);
 }
 
-void Registration2::VoxelSampler::filter(const PointCloud& input, PointCloud& output) {
+void Registration::VoxelSampler::filter(const PointCloud& input, PointCloud& output) {
   voxel_map_.clear();
   dist2_.clear();
   points_.clear();
@@ -110,7 +110,7 @@ void Registration2::VoxelSampler::filter(const PointCloud& input, PointCloud& ou
   output.header = input.header;
 }
 
-Registration2::Registration2(const Config& config, RevisitExchange& exchange, LocalPlaneExchange& local_planes)
+Registration::Registration(const Config& config, RevisitExchange& exchange, LocalPlaneExchange& local_planes)
     : exchange_(exchange),
       local_planes_(local_planes),
       map_({.5f, static_cast<std::size_t>(config.methodB.voxel_capacity)}),
@@ -118,12 +118,12 @@ Registration2::Registration2(const Config& config, RevisitExchange& exchange, Lo
       lidar_to_imu_(config.extrinsics.T_imu_lidar.linear().cast<float>().eval(), config.extrinsics.T_imu_lidar.translation().cast<float>().eval()),
       gravity_(config.imu.init.gravity_mag) {}
 
-bool Registration2::process(MeasureGroup scan) {
+bool Registration::process(MeasureGroup scan) {
   measures_ = std::move(scan);
   return (this->*state_)();
 }
 
-bool Registration2::track() {
+bool Registration::track() {
   deskew();
   sampler_.filter(*deskewed_, *sampled_);
   observe();
@@ -131,7 +131,7 @@ bool Registration2::track() {
   return true;
 }
 
-bool Registration2::initializeFilter() {
+bool Registration::initializeFilter() {
   for (auto& imu : measures_.imu) {
     imu_count_++;
     mean_gyro_ += (imu.gyr - mean_gyro_) / imu_count_;
@@ -171,11 +171,11 @@ bool Registration2::initializeFilter() {
   state.timestamp = measures_.imu.back().secs;
   filter_.SetX(state);
   initial_pose_ = filter_.GetSE3();
-  state_ = &Registration2::initializeMap;
+  state_ = &Registration::initializeMap;
   return false;
 }
 
-bool Registration2::initializeMap() {
+bool Registration::initializeMap() {
   std::size_t ptsize = measures_.lidar.pc->size();
   world_points_.resize(ptsize);
 
@@ -194,12 +194,12 @@ bool Registration2::initializeMap() {
 
   if (++initial_scans_ == 4) {
     filter_.StartTracking(measures_.end_imu);
-    state_ = &Registration2::track;
+    state_ = &Registration::track;
   }
   return false;
 }
 
-void Registration2::deskew() {
+void Registration::deskew() {
   imu_states_.clear();
   imu_states_.emplace_back(filter_.GetDynamicState());
   filter_.SetObsTime(measures_.lidar.end_time);
@@ -274,7 +274,7 @@ struct ThreadACC {
   ThreadACC() : HTVH(Mat_66<double>::Zero()), HTVr(Vec_6<double>::Zero()) {}
 };
 
-void Registration2::observe() {
+void Registration::observe() {
   size_t ptsize = sampled_->size();
 
   auto& lengths = point_ranges_;
@@ -401,7 +401,7 @@ void Registration2::observe() {
   local_planes_.releaseCandidate();
 }
 
-void Registration2::insertScan() {
+void Registration::insertScan() {
   const size_t ptsize = sampled_->size();
   if (ptsize == 0) return;
 
@@ -500,9 +500,9 @@ RevisitFit refine(const GaussianVoxelMap& map, const Pose& predicted, const VV3&
 }
 }  // namespace
 
-void Registration2::rememberKeyframe(double stamp, const Isometry3d& pose) { keyframes_.push_back({stamp, pose, std::nullopt}); }
+void Registration::rememberKeyframe(double stamp, const Isometry3d& pose) { keyframes_.push_back({stamp, pose, std::nullopt}); }
 
-const GaussianVoxelMap* Registration2::updateRevisit(double stamp, const Isometry3d& odom, const VV3& scan) {
+const GaussianVoxelMap* Registration::updateRevisit(double stamp, const Isometry3d& odom, const VV3& scan) {
   while (!keyframes_.empty() && keyframes_.front().stamp < stamp - max_delay) keyframes_.pop_front();
   if (!keyframes_.empty() && !keyframes_.back().next_scan && !scan.empty()) {
     // The first later scan is outside the sealed submap. Retain the same
@@ -533,7 +533,7 @@ const GaussianVoxelMap* Registration2::updateRevisit(double stamp, const Isometr
   return active_ ? active_->map.get() : nullptr;
 }
 
-void Registration2::verifyRevisit(const RevisitTarget& target, double stamp, const Keyframe& anchor) {
+void Registration::verifyRevisit(const RevisitTarget& target, double stamp, const Keyframe& anchor) {
   const auto& observation = *anchor.next_scan;
   const Pose predicted = target.global_from_target.inverse() * target.global_from_source * anchor.odom_pose.inverse() * observation.prediction;
   const auto fit = refine(*target.map, predicted, observation.points);

@@ -1,6 +1,6 @@
 # Sapphire
 
-激光-惯性里程计。核心库是 C++17，不依赖 ROS。`OdometryPipeline` 始终运行 `Pipeline2`：滚动体素地图上的点到平面配准、`iEskf`，以及异步子图光束平差。
+激光-惯性里程计。核心库是 C++17，不依赖 ROS。`OdometryPipeline` 自己运行这套前端：滚动体素地图上的点到平面配准、`iEskf`，以及异步子图光束平差。
 
 [English](README.md)
 

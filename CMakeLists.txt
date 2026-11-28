@@ -67,8 +67,7 @@ add_library(sapphire STATIC
     src/backend/submap.cpp
     src/backend/submap_arxiv.cpp
     src/mapping/voxelmap.cpp
-    src/odometry/pipeline2.cpp
-    src/odometry/registration2.cpp
+    src/odometry/registration.cpp
     src/odometry/ieskf.cpp
     src/odometry/pipeline.cpp
     src/odometry/voxel_filter.cpp
@@ -105,15 +104,15 @@ if(BUILD_TESTING)
     sapphire_enable_release_ipo(sapphire_voxelmap_io_test)
     add_test(NAME sapphire_voxelmap_io_test COMMAND sapphire_voxelmap_io_test)
 
-    add_executable(sapphire_registration2_test tests/registration2_test.cpp)
-    target_link_libraries(sapphire_registration2_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_registration2_test)
-    add_test(NAME sapphire_registration2_test COMMAND sapphire_registration2_test)
+    add_executable(sapphire_registration_test tests/registration_test.cpp)
+    target_link_libraries(sapphire_registration_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_registration_test)
+    add_test(NAME sapphire_registration_test COMMAND sapphire_registration_test)
 
-    add_executable(sapphire_pipeline2_imu_boundary_test tests/pipeline2_imu_boundary_test.cpp)
-    target_link_libraries(sapphire_pipeline2_imu_boundary_test PRIVATE sapphire)
-    sapphire_enable_release_ipo(sapphire_pipeline2_imu_boundary_test)
-    add_test(NAME sapphire_pipeline2_imu_boundary_test COMMAND sapphire_pipeline2_imu_boundary_test)
+    add_executable(sapphire_pipeline_imu_boundary_test tests/pipeline_imu_boundary_test.cpp)
+    target_link_libraries(sapphire_pipeline_imu_boundary_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_pipeline_imu_boundary_test)
+    add_test(NAME sapphire_pipeline_imu_boundary_test COMMAND sapphire_pipeline_imu_boundary_test)
 
     add_executable(sapphire_cloud_ingest_test
         tests/cloud_ingest_test.cpp

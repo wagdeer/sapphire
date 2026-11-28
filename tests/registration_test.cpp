@@ -1,11 +1,11 @@
 #include <sapphire/backend/submap_arxiv.hpp>
-#include <sapphire/odometry/registration2.hpp>
+#include <sapphire/odometry/registration.hpp>
 
 #include <stdexcept>
 
 namespace sapphire {
-struct Registration2TestAccess {
-  static const GaussianVoxelMap* update(Registration2& registration, double stamp, const Isometry3d& pose, const VV3& scan) {
+struct RegistrationTestAccess {
+  static const GaussianVoxelMap* update(Registration& registration, double stamp, const Isometry3d& pose, const VV3& scan) {
     return registration.updateRevisit(stamp, pose, scan);
   }
 };
@@ -36,7 +36,7 @@ void testPosteriorCovarianceIsSymmetric() {
 struct RevisitFixture {
   RevisitExchange exchange;
   LocalPlaneExchange local_planes;
-  Registration2 tracking{Config{}, exchange, local_planes};
+  Registration tracking{Config{}, exchange, local_planes};
   VV3 scanner;
   std::unique_ptr<GaussianVoxelMap> map = std::make_unique<GaussianVoxelMap>();
 
@@ -71,16 +71,16 @@ int main() {
   const auto identity = sapphire::Isometry3d::Identity();
   RevisitFixture immediate;
   immediate.publish();
-  if (!sapphire::Registration2TestAccess::update(immediate.tracking, 10.1, identity, immediate.scanner)) {
+  if (!sapphire::RegistrationTestAccess::update(immediate.tracking, 10.1, identity, immediate.scanner)) {
     throw std::runtime_error("first independent scan should verify the map");
   }
 
   RevisitFixture delayed;
-  sapphire::Registration2TestAccess::update(delayed.tracking, 10.1, identity, delayed.scanner);
+  sapphire::RegistrationTestAccess::update(delayed.tracking, 10.1, identity, delayed.scanner);
   delayed.publish();
   auto moved = identity;
   moved.translation().x() = 2.;
-  if (!sapphire::Registration2TestAccess::update(delayed.tracking, 11., moved, {})) {
+  if (!sapphire::RegistrationTestAccess::update(delayed.tracking, 11., moved, {})) {
     throw std::runtime_error("late delivery must use the recorded scan");
   }
   if (!immediate.tracking.globalFromOdom().matrix().isApprox(delayed.tracking.globalFromOdom().matrix(), 1e-12)) {
@@ -88,9 +88,9 @@ int main() {
   }
 
   RevisitFixture expired;
-  sapphire::Registration2TestAccess::update(expired.tracking, 10.1, identity, expired.scanner);
+  sapphire::RegistrationTestAccess::update(expired.tracking, 10.1, identity, expired.scanner);
   expired.publish();
-  if (sapphire::Registration2TestAccess::update(expired.tracking, 41., identity, expired.scanner)) {
+  if (sapphire::RegistrationTestAccess::update(expired.tracking, 41., identity, expired.scanner)) {
     throw std::runtime_error("expired scan must not activate historical geometry");
   }
 }

@@ -7,7 +7,6 @@
 
 namespace sapphire {
 
-class Pipeline2;
 class RevisitExchange;
 class LocalPlaneExchange;
 struct InertialFrame;
@@ -90,7 +89,6 @@ class PoseGraphBackend {
 
  private:
   friend class OdometryPipeline;
-  friend class Pipeline2;
   friend class PoseGraphFinalizationTest;
   explicit PoseGraphBackend(const Config& config);
   bool addInertialFrame(InertialFrame frame);

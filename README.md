@@ -1,6 +1,6 @@
 # Sapphire
 
-LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `OdometryPipeline` always runs `Pipeline2`: point-to-plane registration on a rolling voxel map, `iEskf`, and asynchronous submap bundle adjustment.
+LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `OdometryPipeline` runs this frontend itself: point-to-plane registration on a rolling voxel map, `iEskf`, and asynchronous submap bundle adjustment.
 
 [中文说明](README.zh.md)
 

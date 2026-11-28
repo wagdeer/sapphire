@@ -21,14 +21,14 @@ struct MeasureGroup {
   FilterImuSample end_imu;
 };
 
-class Registration2 {
+class Registration {
  public:
-  Registration2(const Config& config, RevisitExchange& exchange, LocalPlaneExchange& local_planes);
+  Registration(const Config& config, RevisitExchange& exchange, LocalPlaneExchange& local_planes);
   bool process(MeasureGroup scan);
   void rememberKeyframe(double stamp, const Isometry3d& pose);
   const Isometry3d& globalFromOdom() const { return global_from_odom_; }
   std::size_t revisitVersion() const { return version_; }
-  bool initialized() const { return state_ != &Registration2::initializeFilter; }
+  bool initialized() const { return state_ != &Registration::initializeFilter; }
   const iEskf& filter() const { return filter_; }
   PointCloudConstPtr deskewed() const { return deskewed_; }
   std::size_t matches() const { return matches_; }
@@ -36,7 +36,7 @@ class Registration2 {
   float accelerationScale() const { return accel_scale_; }
 
  private:
-  friend struct Registration2TestAccess;
+  friend struct RegistrationTestAccess;
 
   struct VerificationScan {
     double stamp;
@@ -83,8 +83,8 @@ class Registration2 {
   void insertScan();
 
   using KNNHeapType = KNNHeap<5, Eigen::Vector3f>;
-  using State = bool (Registration2::*)();
-  State state_ = &Registration2::initializeFilter;
+  using State = bool (Registration::*)();
+  State state_ = &Registration::initializeFilter;
   iEskf filter_;
   LocalMap<V3, scalar> map_;
   VoxelSampler sampler_;
