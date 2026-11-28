@@ -1,6 +1,6 @@
 # Sapphire
 
-激光-惯性里程计。点云去畸变和 IMU 传播使用同一套 Gal(3) 预积分。核心库是 C++17，不依赖 ROS。
+激光-惯性里程计。核心库是 C++17，不依赖 ROS。`OdometryPipeline` 始终运行 `Pipeline2`：滚动体素地图上的点到平面配准、`iEskf`，以及异步子图光束平差。
 
 [English](README.md)
 
@@ -28,6 +28,7 @@
 |---|---|
 | CMake | 3.16+ |
 | 编译器 | C++17 |
+| TBB | |
 | Eigen | 3.4 |
 | PCL | 1.12+ |
 | OpenMP | |
@@ -46,12 +47,12 @@
 ```bash
 sudo apt update
 sudo apt install -y build-essential cmake git software-properties-common \
-  libeigen3-dev libpcl-dev libomp-dev libspdlog-dev
+  libeigen3-dev libpcl-dev libomp-dev libspdlog-dev libtbb-dev
 sudo add-apt-repository -y ppa:borglab/gtsam-release-4.3
 sudo apt install -y libgtsam-dev
 ```
 
-这几个包对应 Eigen 3.4、PCL 1.12、OpenMP、spdlog 和 GTSAM 4.3。
+这几个包对应 Eigen 3.4、PCL 1.12、OpenMP、spdlog、TBB 和 GTSAM 4.3。
 
 small_gicp 1.0.1：
 
@@ -108,18 +109,17 @@ ws/src/
 ## 致谢
 
 - [DLIO](https://github.com/vectr-ucla/direct_lidar_inertial_odometry)：管线与子图
-- [Equivariant IMU Preintegration with Biases](https://github.com/aau-cns/equivariant-preintegration)：Gal(3) 预积分
-- [small_gicp](https://github.com/koide3/small_gicp)：GICP 与 VGICP
-- [GTSAM](https://github.com/borglab/gtsam)：位姿图优化
+- [small_gicp](https://github.com/koide3/small_gicp)：体素 KdTree 与并行排序
+- [GTSAM](https://github.com/borglab/gtsam)：子图 ISAM2
 
 ## 许可证
 
 MIT.
 
-## Method B
+## 配置
 
-`methodB` 沿用 `sapphire::OdometryPipeline` 的 `pushImu`、`pushLidar` 和地图查询入口。点到平面关联使用前端的滚动八叉体素地图和迭代滤波。建图线程用激光惯性 BA 优化子图内部，压缩已通过边界检查的子图，并用 iSAM2 求解回环。重访时，前端可以读取后台发布的已验证历史平面，继续更新当前地图。
+从 `cfg/` 载入一份传感器配置，传给 `sapphire::OdometryPipeline`。名字保持 `[methodB]` 和 `Config::MethodB`。`methodB.enabled` 不是开关。`methodB.map_directory` 在 `loadConfig` 之后、构造函数之前由调用方设置，指向一个尚不存在的目录。空路径会被拒绝，已经存在且非空的目录也会被拒绝。这个字段不从 TOML 读取。
 
-用 `cfg/cfg_b/nclt.toml` 载入 NCLT 的传感器外参和 `methodB` 参数。每次从空图启动时使用一个新的 `methodB.map_directory`，该目录保存子图和检索数据。两种前端共用 `odometry.crop_box` 裁剪车体，`methodB.max_range_m` 可选设定远距上限。子图打包的取点范围由 `methodB.map_range_m` 设置。其他数据需要使用对应的传感器外参。停止送入传感器数据后调用 `finishMapping()`，封存最后一组关键帧，再读取最终 `mapTrajectory()`。申请地图和图快照的接口与常规建图相同。
+`odometry.voxel_size` 下采样去畸变后的扫描。`odometry.crop_box` 去掉机体回波。`methodB.max_range_m` 是前端可选的远距上限，0 表示关闭。`methodB.map_range_m` 是封存子图的取点范围。`pgo.map_voxel_size` 是全局地图的体素。停止送入传感器数据后调用 `finishMapping()`，再读取最终轨迹或地图。
 
-库保持 C++17，`methodB` 前端使用 TBB。
+点到平面关联使用滚动体素地图和 `iEskf`。建图线程用激光惯性 BA 优化子图，压缩已通过边界检查的子图，并用该子图自己的 iSAM2 处理回环。重访时，前端可以读取后台发布的已验证历史平面。库保持 C++17，前端使用 TBB。

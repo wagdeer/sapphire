@@ -4,9 +4,9 @@
 #include <fstream>
 #include <iostream>
 #include <sapphire/config.hpp>
+#include <sstream>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 namespace {
 
@@ -27,19 +27,34 @@ void expectNear(double actual, double expected, const std::string& message) {
   }
 }
 
-void expectSameAlgorithm(const sapphire::Config& reference, const sapphire::Config& candidate, const std::string& profile) {
-  const auto same = [&profile](bool condition, const std::string& field) { expect(condition, profile + ": non-uniform algorithm field " + field); };
-  expectNear(candidate.odometry.voxel_size, reference.odometry.voxel_size, profile + ": odometry.voxel_size must match");
-  expectNear(candidate.methodB.max_range_m, reference.methodB.max_range_m, profile + ": methodB.max_range_m must match");
-  expectNear(candidate.methodB.map_range_m, reference.methodB.map_range_m, profile + ": methodB.map_range_m must match");
-  same(candidate.methodB.voxel_capacity == reference.methodB.voxel_capacity, "methodB.voxel_capacity");
-  same(candidate.methodB.local_feedback == reference.methodB.local_feedback, "methodB.local_feedback");
-  same(candidate.methodB.local_feedback_ba == reference.methodB.local_feedback_ba, "methodB.local_feedback_ba");
-  same(candidate.methodB.gravity_aligned_output == reference.methodB.gravity_aligned_output, "methodB.gravity_aligned_output");
-  expect(candidate.methodB.map_directory.empty(), profile + ": map directory is not read from TOML");
-  expect(!candidate.methodB.enabled, profile + ": methodB.enabled is not a switch");
-  expect(!candidate.pgo.enabled, profile + ": pgo.enabled is not read");
-  expectNear(candidate.pgo.map_voxel_size, reference.pgo.map_voxel_size, profile + ": pgo.map_voxel_size must match");
+std::string activeToml(const std::filesystem::path& path) {
+  std::ifstream input(path);
+  if (!input) {
+    fail("unable to read " + path.string());
+  }
+  std::ostringstream active;
+  std::string line;
+  while (std::getline(input, line)) {
+    bool in_string = false;
+    size_t end = line.size();
+    for (size_t i = 0; i < line.size(); ++i) {
+      if (line[i] == '"') {
+        in_string = !in_string;
+      }
+      if (!in_string && line[i] == '#') {
+        end = i;
+        break;
+      }
+    }
+    active << line.substr(0, end) << '\n';
+  }
+  return active.str();
+}
+
+void expectMethodBRuntime(const sapphire::Config& config, const std::string& profile) {
+  expect(config.methodB.map_directory.empty(), profile + ": map directory is not read from TOML");
+  expect(!config.methodB.enabled, profile + ": methodB.enabled is not a switch");
+  expect(!config.pgo.enabled, profile + ": pgo.enabled is not read");
 }
 
 std::filesystem::path writeConfig(const std::string& filename, const std::string& contents) {
@@ -197,65 +212,159 @@ void testMethodBProfileDoesNotNeedTheSwitch() {
   expectNear(config.odometry.voxel_size, 0.3, "method B profile odometry voxel size");
 }
 
-constexpr auto kNcltProfile = "nclt.toml";
+struct RootProfile {
+  const char* name;
+  double gravity;
+  double max_range_m;
+  double map_range_m;
+  bool local_feedback;
+  bool local_feedback_ba;
+  bool gravity_aligned_output;
+  const char* time_field;
+  const char* time_unit;
+  const char* time_ref;
+  double max_scan_duration;
+  const char* trajectory_dir;
+  const char* trajectory_file;
+  double tx;
+  double ty;
+  double tz;
+  double qx;
+  double qy;
+  double qz;
+  double qw;
+};
 
-void testShippedProfilesLoad() {
-  const std::filesystem::path cfg = std::filesystem::path(SAPPHIRE_SOURCE_DIR) / "cfg";
-  int count = 0;
-  std::vector<sapphire::Config> configs;
-  for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(cfg)) {
-    // NCLT is checked against its Method B profile below.
-    if (entry.path().extension() != ".toml" || entry.path().filename() == kNcltProfile) {
-      continue;
-    }
-    try {
-      const sapphire::Config loaded = sapphire::loadConfig(entry.path());
-      if (!configs.empty()) {
-        expectSameAlgorithm(configs.front(), loaded, entry.path().filename().string());
-      }
-      configs.push_back(loaded);
-    } catch (const std::exception& error) {
-      fail(entry.path().filename().string() + ": " + error.what());
-    }
-    ++count;
-  }
-  expect(count == 9, "every shipped profile must load");
-  expect(configs.size() == 9, "every shipped algorithm config must compare");
+// Values Method B still reads. NCLT, HILTI 2022, and S3E Alpha come from the
+// folded cfg_b profiles. Bob and Carol keep their own extrinsics and copy
+// Alpha's Method B block. Profiles with no Method B reference use the code
+// defaults for [methodB]. Mid-360 leaves LiDAR time classification automatic.
+constexpr RootProfile kRootProfiles[] = {
+    {"graco.toml", 9.80665, 0.0, 30.0, false, true, false, "time", "s", "relative", 0.2, "", "trajectory.tum", -0.01192777, -0.01973063,
+     0.12260907, -0.00383904, 0.00395939, -0.00511026, 0.99997173},
+    {"hilti_2022_handheld.toml", 9.80665, 0.0, 30.0, false, true, false, "timestamp", "s", "absolute", 0.2, "/workspace/results/hilti_2022/handheld",
+     "trajectory.tum", -0.001, -0.00855, 0.055, 0.7071068, -0.7071068, 0.0, 0.0},
+    {"hilti_2023_handheld.toml", 9.80665, 0.0, 30.0, false, true, false, "timestamp", "s", "absolute", 0.2, "/workspace/results/hilti_2023/handheld",
+     "trajectory.tum", -0.00695046499029016, -0.006713481609220226, 0.04989346097032105, 0.7094397486399825, -0.7047651311547696, 0.001135774698382635,
+     -0.0002509459564800096},
+    {"hilti_2023_robot.toml", 9.80665, 0.0, 30.0, false, true, false, "timestamp", "s", "absolute", 0.2, "/workspace/results/hilti_2023/robot",
+     "trajectory.tum", 0.13142294953901998, -0.010025172794813506, 0.010596745751955584, 0.9998293598004317, -0.0013952639907006768, 0.01800982181504198,
+     0.0038666313045620346},
+    {"mid360.toml", 9.80665, 0.0, 30.0, false, true, false, "auto", "auto", "auto", 0.5, "", "trajectory.tum", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0},
+    {"nclt.toml", 9.8, 40.0, 30.0, true, false, true, "time", "s", "relative", 0.2, "", "trajectory.tum", 0.112, 0.176, -0.247, 0.00597961207123351,
+     -0.003992138132931053, -0.7114202101992785, 0.702730098681293},
+    {"newer_college.toml", 9.80665, 0.0, 30.0, false, true, false, "t", "ns", "relative", 0.2, "/workspace/results/newer_college",
+     "01_short_experiment/trajectory.tum", -0.006253, 0.011775, 0.028535, 0.0, 0.0, 1.0, 0.0},
+    {"s3e_alpha.toml", 9.79172227, 0.0, 80.0, true, false, true, "time", "s", "relative", 0.2, "/workspace/eval/estimates",
+     "sapphire/S3E_Library_1/alpha.tum", 0.047665376129920, -0.144120962294238, 0.010086423805523, 0.00038180, 0.00468820, 0.01579472, 0.99986419},
+    {"s3e_bob.toml", 9.79172227, 0.0, 80.0, true, false, true, "time", "s", "relative", 0.2, "/workspace/eval/estimates", "sapphire/S3E_Library_1/bob.tum",
+     0.049603512631594, -0.092737045313503, 0.015313004887488, 0.00246397, 0.00864399, 0.00555991, 0.99994415},
+    {"s3e_carol.toml", 9.79172227, 0.0, 80.0, true, false, true, "time", "s", "relative", 0.2, "/workspace/eval/estimates",
+     "sapphire/S3E_Library_1/carol.tum", 0.007784371906518, -0.204024496061082, -0.029045411719168, -0.00824618, 0.01007824, 0.01099053, 0.99985481},
+};
+
+void expectRootProfile(const RootProfile& expected, const sapphire::Config& config) {
+  const std::string profile = expected.name;
+  expectMethodBRuntime(config, profile);
+  expectNear(config.imu.init.gravity_mag, expected.gravity, profile + ": gravity");
+  expectNear(config.odometry.voxel_size, 0.25, profile + ": odometry.voxel_size");
+  expectNear(config.odometry.crop_box.min_x, -0.5, profile + ": crop minimum X");
+  expectNear(config.odometry.crop_box.min_y, -0.5, profile + ": crop minimum Y");
+  expectNear(config.odometry.crop_box.min_z, -0.5, profile + ": crop minimum Z");
+  expectNear(config.odometry.crop_box.max_x, 0.5, profile + ": crop maximum X");
+  expectNear(config.odometry.crop_box.max_y, 0.5, profile + ": crop maximum Y");
+  expectNear(config.odometry.crop_box.max_z, 0.5, profile + ": crop maximum Z");
+  expectNear(config.methodB.max_range_m, expected.max_range_m, profile + ": methodB.max_range_m");
+  expectNear(config.methodB.map_range_m, expected.map_range_m, profile + ": methodB.map_range_m");
+  expect(config.methodB.voxel_capacity == 350000, profile + ": methodB.voxel_capacity");
+  expect(config.methodB.local_feedback == expected.local_feedback, profile + ": methodB.local_feedback");
+  expect(config.methodB.local_feedback_ba == expected.local_feedback_ba, profile + ": methodB.local_feedback_ba");
+  expect(config.methodB.gravity_aligned_output == expected.gravity_aligned_output, profile + ": methodB.gravity_aligned_output");
+  expectNear(config.pgo.map_voxel_size, 0.8, profile + ": pgo.map_voxel_size");
+  expect(config.sensor.lidar.time_field == expected.time_field, profile + ": time_field");
+  expect(config.sensor.lidar.time_unit == expected.time_unit, profile + ": time_unit");
+  expect(config.sensor.lidar.time_ref == expected.time_ref, profile + ": time_ref");
+  expectNear(config.sensor.lidar.max_scan_duration, expected.max_scan_duration, profile + ": max_scan_duration");
+  expectNear(config.sensor.lidar.header_tolerance, 0.5, profile + ": header_tolerance");
+  expect(config.output.trajectory_dir == expected.trajectory_dir, profile + ": trajectory_dir");
+  expect(config.output.trajectory_file == expected.trajectory_file, profile + ": trajectory_file");
+  const Eigen::Quaterniond rotation(expected.qw, expected.qx, expected.qy, expected.qz);
+  expect(config.extrinsics.T_imu_lidar.translation().isApprox(Eigen::Vector3d(expected.tx, expected.ty, expected.tz), 1e-9),
+         profile + ": LiDAR translation");
+  expect(config.extrinsics.T_imu_lidar.rotation().isApprox(rotation.normalized().toRotationMatrix(), 1e-9), profile + ": LiDAR rotation");
 }
 
-void testMethodBProfiles() {
-  const auto cfg = std::filesystem::path(SAPPHIRE_SOURCE_DIR) / "cfg";
-  for (const auto* profile : {kNcltProfile, "hilti_2022_handheld.toml", "s3e_alpha.toml"}) {
-    const auto main = sapphire::loadConfig(cfg / profile);
-    const auto method_b = sapphire::loadConfig(cfg / "cfg_b" / profile);
-    expect(!main.methodB.enabled && !method_b.methodB.enabled, "methodB.enabled is not a switch");
-    expect(!main.pgo.enabled && !method_b.pgo.enabled, "pgo.enabled is not read");
-    expect(main.methodB.map_directory.empty() && method_b.methodB.map_directory.empty(), "map directory is not read from TOML");
-    expectNear(method_b.imu.init.gravity_mag, main.imu.init.gravity_mag, "shared gravity");
-    if (std::string(profile) == kNcltProfile) {
-      expectNear(method_b.methodB.max_range_m, 40.0, "nclt methodB max_range_m");
-      expect(method_b.methodB.local_feedback && !method_b.methodB.local_feedback_ba && method_b.methodB.gravity_aligned_output,
-             "nclt methodB feedback flags");
-    } else if (std::string(profile) == "s3e_alpha.toml") {
-      expectNear(method_b.methodB.map_range_m, 80.0, "s3e methodB map_range_m");
-      expect(method_b.methodB.local_feedback && !method_b.methodB.local_feedback_ba && method_b.methodB.gravity_aligned_output,
-             "s3e methodB feedback flags");
-    } else {
-      expectNear(method_b.methodB.max_range_m, 0.0, "hilti methodB max_range_m default");
-      expectNear(method_b.methodB.map_range_m, 30.0, "hilti methodB map_range_m default");
-      expect(!method_b.methodB.local_feedback && method_b.methodB.local_feedback_ba && !method_b.methodB.gravity_aligned_output,
-             "hilti methodB feedback defaults");
+void testRootProfilesAreMethodB() {
+  const std::filesystem::path cfg = std::filesystem::path(SAPPHIRE_SOURCE_DIR) / "cfg";
+  expect(!std::filesystem::exists(cfg / "cfg_b"), "cfg/cfg_b must be deleted after the values are folded");
+  int count = 0;
+  for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator(cfg)) {
+    if (entry.path().extension() != ".toml") {
+      continue;
     }
-    const auto& main_box = main.odometry.crop_box;
-    const auto& method_box = method_b.odometry.crop_box;
-    expectNear(method_box.min_x, main_box.min_x, "shared crop minimum X");
-    expectNear(method_box.min_y, main_box.min_y, "shared crop minimum Y");
-    expectNear(method_box.min_z, main_box.min_z, "shared crop minimum Z");
-    expectNear(method_box.max_x, main_box.max_x, "shared crop maximum X");
-    expectNear(method_box.max_y, main_box.max_y, "shared crop maximum Y");
-    expectNear(method_box.max_z, main_box.max_z, "shared crop maximum Z");
-    expect(method_b.extrinsics.T_imu_lidar.matrix().isApprox(main.extrinsics.T_imu_lidar.matrix()), "shared LiDAR extrinsics");
+    ++count;
+    const std::string name = entry.path().filename().string();
+    const RootProfile* expected = nullptr;
+    for (const RootProfile& profile : kRootProfiles) {
+      if (name == profile.name) {
+        expected = &profile;
+        break;
+      }
+    }
+    expect(expected != nullptr, name + ": unexpected root profile");
+    const std::string active = activeToml(entry.path());
+    for (const char* retired : {"[imu.init]", "[imu.noise]", "[odometry.observer]", "[odometry.eskf]", "[odometry.submap]", "[registration]",
+                                "[sensor.imu]", "[pgo.occupancy]", "fusion", "map_directory", "require_point_time", "keyframe_", "accel_unit",
+                                "enabled"}) {
+      expect(active.find(retired) == std::string::npos, name + ": shipped profile still describes " + retired);
+    }
+    try {
+      expectRootProfile(*expected, sapphire::loadConfig(entry.path()));
+    } catch (const std::exception& error) {
+      fail(name + ": " + error.what());
+    }
   }
+  expect(count == static_cast<int>(sizeof(kRootProfiles) / sizeof(kRootProfiles[0])), "every shipped root profile must load as Method B");
+}
+
+void testLegacyFrontendKeysStayIgnored() {
+  const auto path = writeConfig("sapphire_config_legacy_frontend.toml",
+                                validConfig(9.80665, "[0.0, 0.0, 0.0, 1.0]") +
+                                    "[odometry]\n"
+                                    "fusion = \"eskf\"\n"
+                                    "voxel_size = 0.25\n"
+                                    "[imu.init]\n"
+                                    "min_samples = 10\n"
+                                    "[odometry.observer]\n"
+                                    "position_gain = 1.0\n"
+                                    "[odometry.eskf]\n"
+                                    "sigma_rotation = 0.02\n"
+                                    "[odometry.submap]\n"
+                                    "max_keyframes = 4\n"
+                                    "[registration]\n"
+                                    "type = \"VGICP\"\n"
+                                    "[registration.gicp]\n"
+                                    "max_iterations = 8\n"
+                                    "[sensor.imu]\n"
+                                    "accel_unit = \"g\"\n"
+                                    "[sensor.lidar]\n"
+                                    "require_point_time = false\n"
+                                    "time_field = \"timestamp\"\n"
+                                    "[methodB]\n"
+                                    "enabled = true\n"
+                                    "map_directory = \"from-toml\"\n"
+                                    "[pgo]\n"
+                                    "enabled = true\n"
+                                    "keyframe_distance = 1.5\n"
+                                    "[pgo.occupancy]\n"
+                                    "enabled = true\n"
+                                    "resolution = 0.2\n");
+  const auto config = sapphire::loadConfig(path);
+  std::filesystem::remove(path);
+  expectMethodBRuntime(config, "legacy fixture");
+  expect(config.sensor.lidar.time_field == "timestamp", "require_point_time is ignored and does not change the time field");
+  expectNear(config.odometry.voxel_size, 0.25, "a legacy fusion key does not block the voxel size");
+  expectNear(config.methodB.map_range_m, 30.0, "ignored legacy keys leave Method B defaults");
 }
 
 void testTrajectoryFileMustStayRelative() {
@@ -369,8 +478,8 @@ int main() {
   testTrajectoryOutputPath();
   testTrajectoryPathWithoutPgoEnabled();
   testMethodBProfileDoesNotNeedTheSwitch();
-  testShippedProfilesLoad();
-  testMethodBProfiles();
+  testRootProfilesAreMethodB();
+  testLegacyFrontendKeysStayIgnored();
   testTrajectoryFileMustStayRelative();
   testProjectConfig();
   testQuaternionNormalization();

@@ -31,15 +31,14 @@ function(sapphire_enable_release_ipo target)
     endif()
 endfunction()
 
-# Dependencies (only what the skeleton actually uses)
+# Dependencies the library still references. Point types and transforms are
+# PCL common. small_gicp::RegistrationPCL still includes pcl/registration and
+# FLANN, and that FLANN instantiation calls lz4, but Sapphire does not include
+# it. The included small_gicp headers are KdTree, PointCloud, and sort_omp.
+# libsmall_gicp, pcl_common, and GTSAM do not reference LZ4, so it is not linked.
 find_package(Eigen3 REQUIRED)
 find_package(spdlog REQUIRED)
-# Point types and transforms are PCL common. small_gicp::RegistrationPCL
-# includes pcl::Registration, and that header instantiates FLANN code which
-# calls lz4. The library does not call PCL registration or FLANN.
 find_package(PCL REQUIRED COMPONENTS common)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(LZ4 REQUIRED IMPORTED_TARGET liblz4)
 find_package(GTSAM REQUIRED)
 find_package(OpenMP REQUIRED)
 find_package(Threads REQUIRED)
@@ -84,7 +83,6 @@ target_link_libraries(sapphire PUBLIC
     Eigen3::Eigen
     spdlog::spdlog
     pcl_common
-    PkgConfig::LZ4
     gtsam
     OpenMP::OpenMP_CXX
     small_gicp::small_gicp

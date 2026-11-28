@@ -8,9 +8,11 @@ ws/src/
 └── sapphire_ros1/     or sapphire_ros2/
 ```
 
-Each file in `cfg/` matches one sensor rig. Use the same file for every sequence from that rig. `config_file` is an absolute path.
+Each file in `cfg/` matches one sensor rig and describes the Method B pipeline under the existing `[methodB]` names. Use the same file for every sequence from that rig. `config_file` is an absolute path.
 
-Pass `trajectory_output`. The TUM file is written when the node exits normally, after you stop the launch with Ctrl-C. `kill -9` and stopping the container do not write it. Some profiles set `output.trajectory_dir` to a path under `/workspace/results`; `trajectory_output` replaces that path.
+Pass `map_directory`. It is required and is not read from the profile. Each run needs a directory that does not exist yet. An empty path is rejected, and a directory that already exists and is not empty is rejected. Do not reuse a map directory from an earlier run.
+
+Pass `trajectory_output`. The TUM file is written when the node exits normally, after `finishMapping()` returns. `kill -9` and stopping the container do not write it. Some profiles set `output.trajectory_dir` to a path under `/workspace/results`; `trajectory_output` replaces that path.
 
 For a recording, pass `use_sim_time:=true` to the launch file and `--clock` to the bag player.
 
@@ -36,6 +38,7 @@ HILTI bags can use a launch file that already sets the topics and frames. `hilti
 roslaunch sapphire_ros1 hilti_2023_handheld.launch \
   config_file:=/path/to/sapphire/cfg/hilti_2023_handheld.toml \
   bag:=/path/to/site1_handheld_1.bag \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```
 
@@ -63,6 +66,7 @@ roslaunch sapphire_ros1 sapphire.launch \
   lidar_topic:=/Alpha/velodyne_points \
   imu_topic:=/Alpha/imu/data \
   use_sim_time:=true \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```
 
@@ -90,6 +94,7 @@ ros2 launch sapphire_ros2 sapphire.launch.py \
   lidar_topic:=/Alpha/velodyne_points \
   imu_topic:=/Alpha/imu/data \
   use_sim_time:=true \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```
 
@@ -126,6 +131,7 @@ ros2 launch sapphire_ros2 sapphire.launch.py \
   pose_frame:=imu \
   lidar_time_offset:=0.0015846550361175184 \
   use_sim_time:=true \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```
 
@@ -149,6 +155,7 @@ ros2 launch sapphire_ros2 sapphire.launch.py \
   imu_frame:=xsens_imu_link \
   pose_frame:=imu \
   use_sim_time:=true \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```
 
@@ -160,5 +167,6 @@ ros2 launch sapphire_ros2 sapphire.launch.py \
   lidar_topic:=/os1_cloud_node/points \
   imu_topic:=/os1_cloud_node/imu \
   use_sim_time:=true \
+  map_directory:=/path/to/fresh-map \
   trajectory_output:=/path/to/trajectory.tum
 ```

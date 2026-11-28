@@ -9,5 +9,4 @@ mkdir -p "$4"
 export REPLAY_RATE=${REPLAY_RATE:-12}
 export OMP_NUM_THREADS=${OMP_NUM_THREADS:-2}
 export OMP_THREAD_LIMIT=${OMP_THREAD_LIMIT:-2}
-"$1" main "$cfg/nclt.toml" "$2" "$3" "$4/main" 5634
-"$1" methodB "$cfg/cfg_b/nclt.toml" "$2" "$3" "$4/methodB" 5634
+"$1" "$cfg/nclt.toml" "$2" "$3" "$4/replay" 5634

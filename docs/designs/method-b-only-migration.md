@@ -1,7 +1,7 @@
 # Sapphire Method B-Only Migration
 
 - **Author:** wagdeer
-- **Status:** Draft; Segments 1–3 landed. Segments 4–6 not started.
+- **Status:** Draft; Segments 1–4 committed. Segments 5–6 done in the working tree and not committed.
 - **Date:** 2026-11-27
 - **Target executor:** Cursor
 
@@ -10,9 +10,9 @@
 ## Overview
 
 The original frontend is gone. `OdometryPipeline` always calls the existing
-`Pipeline2`, and `methodB.enabled` is no longer read as a switch. The
-remaining work is one configuration schema in the root profiles, one
-shutdown contract, and one evaluation path. See Completion status.
+`Pipeline2`, and `methodB.enabled` is no longer read as a switch. The root
+profiles, shutdown contract, and evaluation path are done. See Completion
+status.
 
 This document defines the target data chain, the code that should remain, the
 code and files that should be removed, the configuration migration, the ROS
@@ -92,9 +92,9 @@ and do not start Segment 1 while unrelated code changes are present.
 ### Completion status
 
 This list is the landed state. A later Phase or Decision that still tells
-the reader to do one of these items is stale. Segments 5–6 stay not started.
-The next segment is Segment 5. Segment 4 is done in the working tree and is
-not committed.
+the reader to do one of these items is stale. Segment 6 is done in the
+working tree and is not committed. Segment 5 is done in the working tree
+and is not committed. Segment 4 is committed. There is no next segment.
 
 **Segment 1: Core frontend — done, committed.** `OdometryPipeline` always
 calls the existing `Pipeline2`. The old frontend sources and the tests that
@@ -118,7 +118,8 @@ Both ROS wrappers take a caller parameter `map_directory`. ROS1
 ROS 2 `sapphire.launch.py` passes it into the node. Commits: ROS1
 `b1de172756b85271cc9c7b2d8e3c496d7292f0a4`, ROS2
 `0568b8bc23cb32f10d7ea4f2b7be22d066401d88`. That commit did not change
-shutdown order. Segment 4 below does, and it is not committed.
+shutdown order. Segment 4 moved that call and is committed; see the Segment
+4 entry below.
 
 **Occupancy grid — removed.** Removed from the module:
 `occupancy_grid.hpp`, `occupancy_grid.cpp`, `occupancy_grid_test.cpp`,
@@ -141,8 +142,8 @@ empty map are still not published. Changed in
 poses over 73.3 s, and ATE RMSE was still 0.058 m. This is not the Segment
 4 shutdown order. The same ROS commits as the `map_directory` parameter
 above include this publisher change. Those commits left `finishMapping()`
-at its previous call site. Segment 4 moves that call, and it is not
-committed.
+at its previous call site. Segment 4 moved that call and is committed; see
+the Segment 4 entry below.
 
 **Segment 3: Mapping backend finalization — done, committed.** The
 original GICP pose graph and the branches taken when `submap_state_` was
@@ -167,7 +168,7 @@ the occupancy-grid deletion, the old GICP pose-graph deletion, and
 `requireFreshMapDirectory`. The `exp09_cupola` divergence below was not
 changed.
 
-**Segment 4: ROS shutdown — done, not committed.** The `map_directory`
+**Segment 4: ROS shutdown — done, committed.** The `map_directory`
 parameter above is not this segment. The PGO topic publishers above are not
 this segment. `cfg/cfg_b`, root profiles, and replay scripts were not
 changed. Both wrappers now stop accepting LiDAR and IMU, call
@@ -182,14 +183,81 @@ prefix. `src/sapphire_ros2/CATKIN_IGNORE` stayed in place.
 `sapphire_wrapper_contract_test` passed in both containers: the ROS 1
 `sapphire.launch` and `hilti_2022_handheld.launch` files and the ROS 2
 `sapphire.launch.py` file pass `map_directory`, and `saveMapTrajectory` is
-after `finishMapping()` returns. Four unrelated `spdlog::should_log` edits
-in `submap.cpp`, `submap_arxiv.cpp`, and `registration2.cpp` remain
-uncommitted and are not part of this segment.
+after `finishMapping()` returns. Commits: core
+`06f478514da39e77d926d99dafa694b7545a0de1`, ROS1
+`344fa5fcd56b0071f2d48bb969ee970ee935b99c`, ROS2
+`dadb0e06e371bbbcdae0c51bcc6009b53a43beba`. Four unrelated
+`spdlog::should_log` edits in `submap.cpp`, `submap_arxiv.cpp`, and
+`registration2.cpp` remain uncommitted and are not part of this segment.
 
-**Segment 5: Tests and build dependencies — not started.**
+**Segment 5: Tests and build dependencies — done, not committed.** The
+occupancy grid stayed removed. The five kept tests
+(`ring_buffer_test.cpp`, `voxel_filter_test.cpp`,
+`pipeline2_imu_boundary_test.cpp`, `registration2_test.cpp`,
+`voxelmap_io_test.cpp`) already include only current headers. They do not
+reference the deleted frontend (`registration`, `eskf`, `deskew`,
+occupancy, or `pose_graph_test.cpp`). `voxel_filter.hpp` has no obsolete
+original-path comment. The sentence about the original point index is the
+downsample tie-breaker and was left in place. CMake still links Eigen,
+spdlog, PCL common, GTSAM, OpenMP, small_gicp, Threads, toml++, and TBB.
+GTSAM stays because `submap.cpp` owns `gtsam::ISAM2`. small_gicp stays
+because `submap.cpp` uses its KdTree and point cloud, and
+`voxel_filter.cpp` uses `quick_sort_omp`. LZ4 was removed. It had been
+linked because including `small_gicp::RegistrationPCL` instantiates FLANN,
+and that header calls lz4. Sapphire sources do not include
+`RegistrationPCL` or FLANN. The headers that are included
+(`small_gicp/ann/kdtree.hpp`, `small_gicp/points/point_cloud.hpp`,
+`small_gicp/util/sort_omp.hpp`) do not. `libsmall_gicp`, `libpcl_common`,
+and `libgtsam` do not reference LZ4, and the Noetic and Humble object files
+had no undefined lz4 or flann symbols. `find_package(PkgConfig)` existed
+only for LZ4 and was removed with it. Profiles, ROS wrappers, replay
+scripts, and `tests/config_test.cpp` were not changed. Noetic
+`/tmp/sapphire-method-b-noetic` and Humble
+`/tmp/sapphire-method-b-humble` each passed `ctest` 12/12. Nothing was
+installed over the live prefixes. The four unrelated `spdlog::should_log`
+edits remain uncommitted and are not part of this segment.
 
-**Segment 6: Profiles, replay, and active docs — not started.** Root
-profiles, `cfg/cfg_b`, and the replay scripts are unchanged.
+**Segment 6: Profiles, replay, and active docs — done, not committed.**
+The ten root profiles now describe only the keys Method B still reads,
+under `[methodB]` and `Config::MethodB`. NCLT, HILTI 2022, and S3E Alpha
+took the former `cfg_b` values. Bob and Carol keep their own extrinsics,
+gravity, crop box, and LiDAR time rules, and use Alpha's Method B block
+(`map_range_m = 80`, local feedback on, local BA off, gravity-aligned
+output). Profiles with no Method B reference use the code defaults for
+`[methodB]`. Mid-360 still omits `[sensor.lidar]`, so time classification
+stays automatic; `require_point_time` was not turned on. `methodB.map_directory`
+is not in the profiles. `cfg/cfg_b/nclt.toml`,
+`cfg/cfg_b/hilti_2022_handheld.toml`, and `cfg/cfg_b/s3e_alpha.toml` are
+deleted. `tests/config_test.cpp` loads every root profile as Method B.
+The loader still ignores leftover original-frontend keys, including ESKF
+and `[pgo.occupancy]`, and still rejects other unknown keys. The test
+locks that ignore behavior. It does not require those leftover keys to
+be rejected. Noetic `/tmp/sapphire-method-b-noetic` and Humble
+`/tmp/sapphire-method-b-humble` each printed `All config tests passed`
+for `sapphire_config_test`. `eval/scripts/ate_replay_one.sh` passes a new
+`map_directory` for each ROS 1 run (`$LOG_ROOT/map`) and one per S3E
+agent (`$LOG_ROOT/$Agent/map`). It does not create that directory and
+does not delete an older run. `eval/scripts/run_ate_benchmark.sh` had no
+log line that claimed the original frontend was running, so that script
+was not edited. No script uses `cfg/cfg_b`. HILTI 2023
+`hilti_2023_handheld.launch` and `hilti_2023_robot.launch` now forward
+`map_directory` into `sapphire.launch`; without that, the partial replay
+could not pass the directory. `benchmarks/nclt_replay.cpp` no longer
+takes `main|methodB`. It sets the map directory to `<output>/submaps`.
+`benchmarks/run_nclt_ab.sh` runs only `cfg/nclt.toml`. The script name is
+unchanged. `benchmarks/compare_nclt.py` is deleted. `method_b.csv` and
+`method_b.md` stay as history. Active docs rewritten: `README.md`,
+`README.zh.md`, `docs/DESIGN.md`, `docs/DATASET_REPLAY.md`, and
+`eval/README.md`. `docs/eskf_on_gal3.md` is deleted. Names are unchanged.
+Partial ATE, not the full suite:
+`ATE_RVIZ=false bash eval/scripts/run_ate_benchmark.sh partial`, run
+`results/ate_runs/20261128T094524Z_partial`. Replay status `ok` and an
+ATE RMSE for every partial case: HILTI 2022 `exp14_basement_2` 0.058 m,
+HILTI 2023 `site1_handheld_1` 0.015 m, Newer College
+`06_dynamic_spinning` 0.082 m, S3E `S3E_Dormitory_1` Alpha 0.493 m, Bob
+1.341 m, Carol 0.830 m. Carol's evaluator status is `warning` because
+the ground truth has three gaps longer than 5 s. The Carol trajectory
+itself is valid. Nothing was committed.
 
 **Known issue — `exp09_cupola` frontend odometry diverges. Not fixed.** Not
 a Segment 3 step. HILTI 2022 `exp09_cupola` has 4460 poses over 445.9 s.
@@ -300,9 +368,8 @@ This segment ends. Do not start the next segment.
 
 ### Segment 6: Profiles, replay, and active docs
 
-Not started. Root profiles, `cfg/cfg_b`, and the replay scripts are
-unchanged. The occupancy grid is already removed. Do not copy it back into
-a profile.
+Done, not committed. See Completion status. The occupancy grid stays
+removed. Do not copy it back into a profile.
 
 Allowed files:
 

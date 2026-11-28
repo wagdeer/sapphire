@@ -1,12 +1,14 @@
 # Sapphire
 
-LiDAR-inertial odometry. Deskew and IMU propagation use the same Gal(3) preintegration. The library is C++17 and has no ROS dependency.
+LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `OdometryPipeline` always runs `Pipeline2`: point-to-plane registration on a rolling voxel map, `iEskf`, and asynchronous submap bundle adjustment.
 
 [中文说明](README.zh.md)
 
-## Method B
+## Configuration
 
-Load `cfg/cfg_b/nclt.toml` and pass it to `sapphire::OdometryPipeline`. The configuration selects point-to-plane odometry with a rolling voxel map and asynchronous submap BA and pose graph optimization. Set `methodB.map_directory` to a fresh directory for each empty-map session. The frontend shares `odometry.crop_box` with the main pipeline. Set `methodB.max_range_m` to apply an optional far-range cutoff. The sealed submap packer uses the separate `methodB.map_range_m` setting. After stopping sensor input, call `finishMapping()` before reading the final trajectory or requested map.
+Load one profile from `cfg/` and pass it to `sapphire::OdometryPipeline`. Names stay `[methodB]` and `Config::MethodB`. `methodB.enabled` is not a switch. Set `methodB.map_directory` in code, after `loadConfig` and before the constructor, to a directory that does not exist yet. An empty path is rejected, and so is a directory that already exists and is not empty. The field is not read from TOML.
+
+`odometry.voxel_size` downsamples the deskewed scan. `odometry.crop_box` removes the body return. `methodB.max_range_m` is the optional frontend cutoff; zero disables it. `methodB.map_range_m` is the sealed-submap range. `pgo.map_voxel_size` is the global-map leaf. After stopping sensor input, call `finishMapping()` before reading the final trajectory or map.
 
 ## Demos
 
@@ -113,17 +115,16 @@ Sensor profiles are in `cfg/`. Replaying a recorded dataset is described in [doc
 ## Credits
 
 - [DLIO](https://github.com/vectr-ucla/direct_lidar_inertial_odometry): pipeline and submap design
-- [Equivariant IMU Preintegration with Biases](https://github.com/aau-cns/equivariant-preintegration): Gal(3) preintegration
-- [small_gicp](https://github.com/koide3/small_gicp): GICP and VGICP
-- [GTSAM](https://github.com/borglab/gtsam): pose-graph optimization
+- [small_gicp](https://github.com/koide3/small_gicp): voxel KdTree and parallel sort
+- [GTSAM](https://github.com/borglab/gtsam): submap ISAM2
 
 ## License
 
 MIT.
 
-## Method B benchmark
+## Historical Method B comparison
 
-All runs started with an empty map. The NCLT table reports `main` → Method B.
+The table below is the old A/B record. It is not the current benchmark. `benchmarks/method_b.md` and `benchmarks/method_b.csv` stay as that history. The cells are `main` → Method B from those runs. All of them started with an empty map.
 
 | NCLT session | Distance (km) | Final APE (m) | Native Z RMSE (m) | Frontend P99 (ms) | Online peak RSS (MiB) | Export peak RSS (MiB) |
 |---|---:|---:|---:|---:|---:|---:|
