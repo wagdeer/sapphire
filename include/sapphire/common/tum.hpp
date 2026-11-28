@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <filesystem>
-#include <sapphire/types.hpp>
+#include <sapphire/common/types.hpp>
 #include <string>
 
 namespace sapphire {

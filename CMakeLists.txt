@@ -61,16 +61,16 @@ endif()
 
 # Library
 add_library(sapphire STATIC
-    src/config.cpp
-    src/io/tum.cpp
+    src/common/config.cpp
+    src/common/tum.cpp
     src/backend/pose_graph.cpp
     src/backend/submap.cpp
-    src/backend/submap_arxiv.cpp
-    src/mapping/voxelmap.cpp
-    src/odometry/registration.cpp
-    src/odometry/ieskf.cpp
-    src/odometry/pipeline.cpp
-    src/odometry/voxel_filter.cpp
+    src/backend/archive.cpp
+    src/backend/voxelmap.cpp
+    src/frontend/registration.cpp
+    src/frontend/ieskf.cpp
+    src/system/pipeline.cpp
+    src/common/voxel_filter.cpp
 )
 target_include_directories(sapphire PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -90,12 +90,6 @@ target_link_libraries(sapphire PUBLIC
     PRIVATE TBB::tbb
 )
 sapphire_enable_release_ipo(sapphire)
-
-option(SAPPHIRE_BUILD_BENCHMARKS "Build the NCLT replay benchmark" OFF)
-if(SAPPHIRE_BUILD_BENCHMARKS)
-    add_executable(sapphire_nclt_replay benchmarks/nclt_replay.cpp)
-    target_link_libraries(sapphire_nclt_replay PRIVATE sapphire TBB::tbb)
-endif()
 
 include(CTest)
 if(BUILD_TESTING)
@@ -203,7 +197,6 @@ write_basic_package_version_file(
     COMPATIBILITY SameMajorVersion)
 install(TARGETS sapphire EXPORT sapphireTargets)
 install(DIRECTORY include/ DESTINATION include
-    PATTERN "benchmarks" EXCLUDE
     PATTERN "testing" EXCLUDE)
 install(DIRECTORY external/tsl/
     DESTINATION include/sapphire/external/tsl

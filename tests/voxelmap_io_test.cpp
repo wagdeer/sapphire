@@ -1,7 +1,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#include <sapphire/mapping/voxelmap.hpp>
+#include <sapphire/backend/voxelmap.hpp>
 
 namespace {
 using namespace sapphire;

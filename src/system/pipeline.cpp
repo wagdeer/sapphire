@@ -1,5 +1,5 @@
-#include <sapphire/config.hpp>
-#include <sapphire/odometry/pipeline.hpp>
+#include <sapphire/common/config.hpp>
+#include <sapphire/system/pipeline.hpp>
 
 #include <pcl/common/transforms.h>
 
@@ -8,9 +8,9 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
-#include <sapphire/mapping/voxelmap.hpp>
-#include <sapphire/odometry/registration.hpp>
-#include <sapphire/ring_buffer.hpp>
+#include <sapphire/backend/voxelmap.hpp>
+#include <sapphire/frontend/registration.hpp>
+#include <sapphire/common/ring_buffer.hpp>
 #include <spdlog/spdlog.h>
 
 namespace sapphire {

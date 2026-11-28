@@ -5,7 +5,7 @@
 #include <string>
 #include <thread>
 
-#include <sapphire/odometry/pipeline.hpp>
+#include <sapphire/system/pipeline.hpp>
 
 namespace {
 

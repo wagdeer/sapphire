@@ -5,8 +5,8 @@
 #include <memory>
 #include <optional>
 #include <sapphire/backend/pose_graph.hpp>
-#include <sapphire/odometry/imu_init.hpp>
-#include <sapphire/types.hpp>
+#include <sapphire/frontend/imu_init.hpp>
+#include <sapphire/common/types.hpp>
 
 namespace sapphire {
 

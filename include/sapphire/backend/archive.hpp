@@ -4,10 +4,10 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
-#include <sapphire/types.hpp>
+#include <sapphire/common/types.hpp>
 #include <vector>
 
-#include <sapphire/mapping/voxelmap.hpp>
+#include <sapphire/backend/voxelmap.hpp>
 
 namespace sapphire {
 struct RevisitTarget {
@@ -67,10 +67,10 @@ struct PlaceProposal {
 
 // Stores sealed voxel maps and indexes places for historical queries.
 // Correlation rasters are loaded only for shortlisted places.
-class SubmapArxiv {
+class Archive {
  public:
-  explicit SubmapArxiv(std::filesystem::path directory);
-  ~SubmapArxiv();
+  explicit Archive(std::filesystem::path directory);
+  ~Archive();
   void write(std::size_t id, const GaussianVoxelMap& map);
   std::unique_ptr<GaussianVoxelMap> read(std::size_t id, std::size_t* bytes = nullptr) const;
   std::vector<PlaceProposal> indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor);

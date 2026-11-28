@@ -11,7 +11,7 @@
 
 ### 目标
 
-对外仍是一个类：`sapphire::OdometryPipeline`，声明在 `src/sapphire/include/sapphire/odometry/pipeline.hpp`，实现在 `src/sapphire/src/odometry/pipeline.cpp`。
+对外仍是一个类：`sapphire::OdometryPipeline`，声明在 `src/sapphire/include/sapphire/system/pipeline.hpp`，实现在 `src/sapphire/src/system/pipeline.cpp`。
 
 今天这个类同时做两件事。它构造私有的 `PoseGraphBackend`，地图轨迹、`finishMapping()`、快照和全局地图直接调用后端。它再构造唯一的 `Pipeline2`，把 `pushLidar` / `pushImu` 以及初始化、偏差、去畸变转过去；`latestResult()` 用 `Pipeline2` 的里程计样本乘上 `T_map_odom()`。`Pipeline2` 的声明在 `pipeline2.hpp`（33 行），实现在 `pipeline2.cpp`（239 行）。收完之后这两个文件删除，`Pipeline2` 这个类名删除。直接调用后端的公开方法留在 `OdometryPipeline` 上，不要搬进被删除的类。前端逻辑留在 `OdometryPipeline` 里，行为与现在的 Method B 相同。
 
@@ -114,7 +114,7 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 - `bool submitInertialFrame(InertialFrame&& frame);` 转发到 `pgo_backend_.addInertialFrame(std::move(frame))`。
 - `void publishLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom);` 转发到 `pgo_backend_.setLiveCorrection(...)`。
 
-`InertialFrame` 在 `pose_graph.hpp` 里只有前向声明，完整定义在 `include/sapphire/mapping/voxelmap.hpp`。转发函数在 `pipeline.hpp` 里用右值引用声明，在 `pipeline.cpp` 里定义并包含完整类型。`Impl` 保存 `OdometryPipeline&`，在那两行改调这两个私有函数。嵌套类可以调用外层类的私有成员；这不依赖它是否被 `PoseGraphBackend` 视为 friend。`recordOdometrySample` 仍由 `Impl` 直接调用，它是公有的。
+`InertialFrame` 在 `pose_graph.hpp` 里只有前向声明，完整定义在 `include/sapphire/backend/voxelmap.hpp`。转发函数在 `pipeline.hpp` 里用右值引用声明，在 `pipeline.cpp` 里定义并包含完整类型。`Impl` 保存 `OdometryPipeline&`，在那两行改调这两个私有函数。嵌套类可以调用外层类的私有成员；这不依赖它是否被 `PoseGraphBackend` 视为 friend。`recordOdometrySample` 仍由 `Impl` 直接调用，它是公有的。
 
 不要为了收文件去改 `pose_graph.hpp` 的公有接口，也不要改这两个私有函数的含义。
 
@@ -132,12 +132,12 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 
 改这些文件：
 
-- `src/sapphire/include/sapphire/odometry/pipeline.hpp`
+- `src/sapphire/include/sapphire/system/pipeline.hpp`
   - 去掉 `class Pipeline2` 和 `std::unique_ptr<Pipeline2> pipeline2_`。
   - 增加私有 `class Impl`、`std::unique_ptr<Impl> impl_`，放在 `pgo_backend_` 后面。
   - 增加第 3 节的两个私有转发声明。不要包含 `registration2.hpp` 或 `voxelmap.hpp`。
   - 公开方法名单和已有的内联实现保持不动。类注释改为：实现就在这个类里，扫描时间来自点的时间戳。
-- `src/sapphire/src/odometry/pipeline.cpp`
+- `src/sapphire/src/system/pipeline.cpp`
   - 并入现在 `pipeline2.cpp` 的前端：IMU 缓冲、`MeasureGroup`、`Registration2`、`shouldSubmit`、去畸变输出。`applyGlobalCorrection` 已经在这个文件里，留在原地，不要到 `pipeline2.cpp` 里再找一份。
   - 构造函数调用 `pgo_backend_.revisitExchange()` 和 `pgo_backend_.localPlanes()`，把引用交给 `Impl`。
   - 实现两个私有转发。`Impl::pushLidar` 里原来的 `addInertialFrame` / `setLiveCorrection` 改走转发。
@@ -147,9 +147,9 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
   - 删除 `class Pipeline2;` 和 `friend class Pipeline2;`。
   - 保留 `friend class OdometryPipeline;` 和 `friend class PoseGraphFinalizationTest;`。
 - `src/sapphire/CMakeLists.txt`
-  - 从 `add_library(sapphire ...)` 去掉 `src/odometry/pipeline2.cpp`。`src/odometry/pipeline.cpp` 和 `src/odometry/registration2.cpp` 留着。
+  - 从 `add_library(sapphire ...)` 去掉 `src/odometry/pipeline2.cpp`。`src/system/pipeline.cpp` 和 `src/odometry/registration2.cpp` 留着。
   - 测试文件改名后，目标改为 `sapphire_pipeline_imu_boundary_test`，`add_executable` 与 `add_test` 的名字一致，并指向新路径。
-- `src/sapphire/include/sapphire/odometry/imu_init.hpp`
+- `src/sapphire/include/sapphire/frontend/imu_init.hpp`
   - 只改注释：结果仍由前端在 `initializeFilter` 之后填，不再写 `Pipeline2`。
 - `src/sapphire/README.md`、`src/sapphire/README.zh.md`
   - 开头那句改成 `OdometryPipeline` 自己运行这套前端，不再写「始终运行 `Pipeline2`」。
@@ -177,7 +177,7 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 
 - 状态：未开始
 - 状态：通过
-- 提交前改动摘要：搬移，不是改名。前端从 `Pipeline2` 收进 `OdometryPipeline`（`include/sapphire/odometry/pipeline.hpp`、`src/odometry/pipeline.cpp`）。私有嵌套 `Impl` 保存原来 `Pipeline2::Impl` 的数据。新增不含逻辑的私有转发 `submitInertialFrame`、`publishLiveCorrection`。`pose_graph.hpp` 删除 `Pipeline2` 的前向声明和友元，保留 `OdometryPipeline` 与 `PoseGraphFinalizationTest`。删除 `include/sapphire/odometry/pipeline2.hpp`、`src/odometry/pipeline2.cpp`。测试改为 `tests/pipeline_imu_boundary_test.cpp`，CMake 目标改为 `sapphire_pipeline_imu_boundary_test`。注释同步了 `imu_init.hpp`、`README.md`、`README.zh.md`、`docs/DESIGN.md`。没有改 `Registration2`、`Config::MethodB`、`finishMapping`，也没有把临时 `PARTIAL` 留在工作区。
+- 提交前改动摘要：搬移，不是改名。前端从 `Pipeline2` 收进 `OdometryPipeline`（`include/sapphire/system/pipeline.hpp`、`src/system/pipeline.cpp`）。私有嵌套 `Impl` 保存原来 `Pipeline2::Impl` 的数据。新增不含逻辑的私有转发 `submitInertialFrame`、`publishLiveCorrection`。`pose_graph.hpp` 删除 `Pipeline2` 的前向声明和友元，保留 `OdometryPipeline` 与 `PoseGraphFinalizationTest`。删除 `include/sapphire/odometry/pipeline2.hpp`、`src/odometry/pipeline2.cpp`。测试改为 `tests/pipeline_imu_boundary_test.cpp`，CMake 目标改为 `sapphire_pipeline_imu_boundary_test`。注释同步了 `imu_init.hpp`、`README.md`、`README.zh.md`、`docs/DESIGN.md`。没有改 `Registration2`、`Config::MethodB`、`finishMapping`，也没有把临时 `PARTIAL` 留在工作区。
 - 构建：`catkin build sapphire_ros1` 通过。跑过 `build_ros1/sapphire_ros1/sapphire/sapphire_pipeline_imu_boundary_test`。二进制修改时间不早于这次构建开始，进程退出码 0。日志有 `[pipeline] ready: methodB`。
 - 运行目录：`results/ate_runs/20261128T134434Z_partial`
 - 序列：newer_college / 02_long_experiment
@@ -199,13 +199,13 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 
 改这些文件：
 
-- 将 `src/sapphire/include/sapphire/odometry/registration2.hpp` 改为 `include/sapphire/odometry/registration.hpp`。
-- 将 `src/sapphire/src/odometry/registration2.cpp` 改为 `src/odometry/registration.cpp`。
+- 将 `src/sapphire/include/sapphire/odometry/registration2.hpp` 改为 `include/sapphire/frontend/registration.hpp`。
+- 将 `src/sapphire/src/odometry/registration2.cpp` 改为 `src/frontend/registration.cpp`。
 - 类名 `Registration2` 改为 `Registration`。头文件里的 `using State = bool (Registration2::*)()`、`state_ = &Registration2::initializeFilter`、`state_ != &Registration2::initializeFilter` 一起改。`registration2.cpp` 里对这个状态指针的赋值只有两处：第 174 行 `state_ = &Registration2::initializeMap`，第 197 行 `state_ = &Registration2::track`。cpp 里没有把状态设回 `initializeFilter` 的第三处。`Registration2::` 限定的成员定义，包括 `Registration2::VoxelSampler::`，随类名一起改。
 - `friend struct Registration2TestAccess` 改为 `friend struct RegistrationTestAccess`。
 - `pipeline.cpp` 改为包含 `registration.hpp`，成员类型改为 `Registration`。
 - `tests/registration2_test.cpp` 改为 `tests/registration_test.cpp`，包含新头，测试访问结构改名，调用点一起改。
-- `src/sapphire/CMakeLists.txt`：库源文件改为 `src/odometry/registration.cpp`；测试目标改为 `sapphire_registration_test`，`add_executable` 与 `add_test` 指向新文件。
+- `src/sapphire/CMakeLists.txt`：库源文件改为 `src/frontend/registration.cpp`；测试目标改为 `sapphire_registration_test`，`add_executable` 与 `add_test` 指向新文件。
 - `src/sapphire/docs/DESIGN.md` 若仍在，把 `Registration2` 改成 `Registration`。它仍被 gitignore，不因此产生核心库提交。
 
 删除旧路径上的 `registration2.hpp`、`registration2.cpp`、`registration2_test.cpp`。不留转发头。
@@ -222,7 +222,7 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 
 - 状态：未开始
 - 状态：通过
-- 提交前改动摘要：纯改名。`include/sapphire/odometry/registration2.hpp`、`src/odometry/registration2.cpp`、`tests/registration2_test.cpp` 改为 `registration.hpp`、`registration.cpp`、`tests/registration_test.cpp`，旧路径已删除，没有转发头。类名 `Registration2` 改为 `Registration`，`Registration2TestAccess` 改为 `RegistrationTestAccess`。状态指针仍只有 `initializeMap` 与 `track` 两处赋值。`pipeline.cpp` 改为包含 `registration.hpp`，成员类型改为 `Registration`。`CMakeLists.txt` 的库源文件改为 `src/odometry/registration.cpp`，测试目标改为 `sapphire_registration_test`。`docs/DESIGN.md` 里的 `Registration2` 改为 `Registration`。没有改阈值、噪声常数、`dist2_`、`Config::MethodB` 或 `finishMapping`。
+- 提交前改动摘要：纯改名。`include/sapphire/odometry/registration2.hpp`、`src/odometry/registration2.cpp`、`tests/registration2_test.cpp` 改为 `registration.hpp`、`registration.cpp`、`tests/registration_test.cpp`，旧路径已删除，没有转发头。类名 `Registration2` 改为 `Registration`，`Registration2TestAccess` 改为 `RegistrationTestAccess`。状态指针仍只有 `initializeMap` 与 `track` 两处赋值。`pipeline.cpp` 改为包含 `registration.hpp`，成员类型改为 `Registration`。`CMakeLists.txt` 的库源文件改为 `src/frontend/registration.cpp`，测试目标改为 `sapphire_registration_test`。`docs/DESIGN.md` 里的 `Registration2` 改为 `Registration`。没有改阈值、噪声常数、`dist2_`、`Config::MethodB` 或 `finishMapping`。
 - 构建：`catkin build sapphire_ros1` 通过。跑过 `build_ros1/sapphire_ros1/sapphire/sapphire_registration_test`。二进制修改时间不早于这次构建开始，进程退出码 0。
 - 运行目录：`results/ate_runs/20261128T144125Z_partial`
 - 序列：newer_college / 02_long_experiment

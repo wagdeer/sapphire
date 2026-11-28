@@ -1,6 +1,6 @@
 #pragma once
 
-#include <sapphire/types.hpp>
+#include <sapphire/common/types.hpp>
 
 namespace sapphire {
 

@@ -1,5 +1,5 @@
-#include <sapphire/backend/submap_arxiv.hpp>
-#include <sapphire/odometry/registration.hpp>
+#include <sapphire/backend/archive.hpp>
+#include <sapphire/frontend/registration.hpp>
 
 #include <stdexcept>
 

@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <memory>
-#include <sapphire/types.hpp>
+#include <sapphire/common/types.hpp>
 #include <vector>
 
 namespace sapphire {

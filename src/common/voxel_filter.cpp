@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <sapphire/odometry/voxel_filter.hpp>
+#include <sapphire/common/voxel_filter.hpp>
 #include <small_gicp/util/sort_omp.hpp>
 #include <stdexcept>
 #include <vector>

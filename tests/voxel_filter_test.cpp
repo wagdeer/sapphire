@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
-#include <sapphire/odometry/voxel_filter.hpp>
+#include <sapphire/common/voxel_filter.hpp>
 #include <stdexcept>
 #include <string>
 

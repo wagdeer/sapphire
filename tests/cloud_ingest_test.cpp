@@ -6,7 +6,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
-#include <sapphire/sensor/cloud_ingest.hpp>
+#include <sapphire/common/cloud_ingest.hpp>
 #include <string>
 #include <vector>
 

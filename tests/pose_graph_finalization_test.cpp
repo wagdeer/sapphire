@@ -8,7 +8,7 @@
 #include <thread>
 
 #include <sapphire/backend/pose_graph.hpp>
-#include <sapphire/mapping/voxelmap.hpp>
+#include <sapphire/backend/voxelmap.hpp>
 
 namespace {
 

@@ -1,8 +1,8 @@
 #pragma once
 
 #include <filesystem>
-#include <sapphire/sensor/cloud_ingest.hpp>
-#include <sapphire/types.hpp>
+#include <sapphire/common/cloud_ingest.hpp>
+#include <sapphire/common/types.hpp>
 
 namespace sapphire {
 

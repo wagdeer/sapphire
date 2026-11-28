@@ -18,7 +18,7 @@
 
 #include <sapphire/backend/pose_graph.hpp>
 #include <sapphire/backend/submap.hpp>
-#include <sapphire/backend/submap_arxiv.hpp>
+#include <sapphire/backend/archive.hpp>
 
 namespace sapphire {
 
@@ -27,8 +27,8 @@ class PoseGraphBackend::Impl {
    public:
     explicit SubmapState(const Config& config)
         : config_(config),
-          arxiv_(config.methodB.map_directory),
-          submap_(arxiv_, config.methodB) {}
+          archive_(config.methodB.map_directory),
+          submap_(archive_, config.methodB) {}
 
     bool addFrame(InertialFrame&& frame) {
       const auto tail = tail_.load(std::memory_order_relaxed);
@@ -117,7 +117,7 @@ class PoseGraphBackend::Impl {
       return result;
     }
 
-    RevisitExchange& revisitExchange() { return arxiv_.revisitExchange(); }
+    RevisitExchange& revisitExchange() { return archive_.revisitExchange(); }
     LocalPlaneExchange& localPlanes() { return submap_.localPlanes(); }
     bool requestSnapshot() { return request(Snapshot); }
     bool requestGlobalMap() { return request(Map); }
@@ -201,7 +201,7 @@ class PoseGraphBackend::Impl {
 
     PointCloudConstPtr map_;
     const Config config_;
-    SubmapArxiv arxiv_;
+    Archive archive_;
     Submap submap_;
     std::vector<Isometry3d> odom_poses_;
     std::vector<OdomFrameSample> samples_;

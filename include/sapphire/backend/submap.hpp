@@ -7,13 +7,13 @@
 
 namespace sapphire {
 
-class SubmapArxiv;
+class Archive;
 class LocalPlaneExchange;
 
 // Owned and called exclusively by the pose graph worker.
 class Submap {
  public:
-  Submap(SubmapArxiv& arxiv, const Config::MethodB& config);
+  Submap(Archive& archive, const Config::MethodB& config);
   ~Submap();
   void build(InertialFrame frame);
   // Return true when enough keyframes and the next anchor are available.

@@ -3,8 +3,8 @@
 #include <Eigen/Dense>
 #include <functional>
 #include <memory>
-#include <sapphire/types.hpp>
-#include <sapphire/utils.hpp>
+#include <sapphire/common/types.hpp>
+#include <sapphire/common/utils.hpp>
 #include <vector>
 
 namespace sapphire {

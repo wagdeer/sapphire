@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <sapphire/odometry/pipeline.hpp>
+#include <sapphire/system/pipeline.hpp>
 #include <stdexcept>
 #include <string>
 

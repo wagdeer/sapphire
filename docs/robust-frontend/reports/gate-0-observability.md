@@ -34,9 +34,9 @@ diff_sha256=36f092cc1c3d5c7dd8ae4c380c631adf920bff76f30e5e75515a0d2b14bd58a0
 
 Code:
 
-- [Registration result fields](/home/bindeer/git/sapphire_ws/src/sapphire/include/sapphire/types.hpp:112)
-- [Registration diagnostics](/home/bindeer/git/sapphire_ws/src/sapphire/src/odometry/registration.cpp:132)
-- [Pipeline counters](/home/bindeer/git/sapphire_ws/src/sapphire/include/sapphire/odometry/pipeline.hpp:240)
+- [Registration result fields](/home/bindeer/git/sapphire_ws/src/sapphire/include/sapphire/common/types.hpp:112)
+- [Registration diagnostics](/home/bindeer/git/sapphire_ws/src/sapphire/src/frontend/registration.cpp:132)
+- [Pipeline counters](/home/bindeer/git/sapphire_ws/src/sapphire/include/sapphire/system/pipeline.hpp:240)
 - [Fixed runner](/home/bindeer/git/sapphire_ws/src/sapphire/docs/robust-frontend/scripts/run_hilti_gate.py)
 - [Gate evaluator](/home/bindeer/git/sapphire_ws/src/sapphire/docs/robust-frontend/scripts/evaluate_hilti_gate.py)
 

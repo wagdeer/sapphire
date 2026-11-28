@@ -18,7 +18,7 @@
 #include <iomanip>
 #include <iostream>
 #include <optional>
-#include <sapphire/odometry/voxel_filter.hpp>
+#include <sapphire/common/voxel_filter.hpp>
 #include <small_gicp/ann/kdtree.hpp>
 #include <small_gicp/points/point_cloud.hpp>
 #include <stdexcept>
@@ -26,9 +26,9 @@
 #include <thread>
 #include <unordered_map>
 
-#include <sapphire/backend/submap_arxiv.hpp>
-#include <sapphire/mapping/voxelmap.hpp>
-#include <sapphire/utils.hpp>
+#include <sapphire/backend/archive.hpp>
+#include <sapphire/backend/voxelmap.hpp>
+#include <sapphire/common/utils.hpp>
 
 namespace sapphire {
 namespace {
@@ -284,8 +284,8 @@ struct SealedSubmap {
 
 class Submap::Impl {
  public:
-  Impl(SubmapArxiv& arxiv, const Config::MethodB& config)
-      : arxiv_(arxiv),
+  Impl(Archive& archive, const Config::MethodB& config)
+      : archive_(archive),
         map_range_squared_(config.map_range_m * config.map_range_m),
         local_feedback_(config.local_feedback),
         local_feedback_ba_(config.local_feedback_ba) {}
@@ -350,7 +350,7 @@ class Submap::Impl {
     for (std::size_t id = 0; id < submaps_.size(); ++id) {
       if (!submaps_[id].cells) continue;
       const auto pose = fromGtsam(estimate.at<gtsam::Pose3>(id));
-      const auto geometry = arxiv_.read(id);
+      const auto geometry = archive_.read(id);
       for (std::size_t i = 0; i < geometry->size(); ++i) {
         Point point{};
         point.getVector3fMap() = (pose * geometry->voxel(i).plane.center.cast<double>()).cast<float>();
@@ -478,7 +478,7 @@ class Submap::Impl {
     const auto start = poses.front();
     SealedSubmap map{start, {}, false, geometry.map->size(), forced, stats_.optimized_poses};
     for (size_t i = 0; i < count; ++i) map.local.emplace_back(pending_[i].frame.stamp, start.inverse() * poses[i]);
-    arxiv_.write(id, *geometry.map);
+    archive_.write(id, *geometry.map);
 
     gtsam::NonlinearFactorGraph odom;
     gtsam::Values initial;
@@ -517,7 +517,7 @@ class Submap::Impl {
     stats_.glc_summaries += certified;
     ++stats_.revision;
     if (geometry.map->size() >= 72) match(id, seed, *geometry.map);
-    const auto proposals = arxiv_.indexAndQuery(*geometry.map, start);
+    const auto proposals = archive_.indexAndQuery(*geometry.map, start);
     if (geometry.map->size() >= 72) globalMatch(id, *geometry.map, proposals, !final);
     stats_.solver_poses = solver_.getLinearizationPoint().size();
     stats_.solver_factors = solver_.getFactorsUnsafe().size();
@@ -548,7 +548,7 @@ class Submap::Impl {
       std::rotate(cache_.begin(), hit, std::next(hit));
       return *cache_.front().second;
     }
-    const auto geometry = arxiv_.read(id);
+    const auto geometry = archive_.read(id);
     auto cloud = std::make_unique<MatchCloud>(*geometry);
     while (!cache_.empty() && cache_bytes_ + cloud->accountedBytes() > cache_budget) {
       cache_bytes_ -= cache_.back().second->accountedBytes();
@@ -656,7 +656,7 @@ class Submap::Impl {
       const auto id = ranking[i].second;
       blocks.push_back({id, fromGtsam(estimate.at<gtsam::Pose3>(id))});
     }
-    arxiv_.publishRevisit(source, stamp, source_pose, blocks);
+    archive_.publishRevisit(source, stamp, source_pose, blocks);
   }
 
   void globalMatch(std::size_t id, const GaussianVoxelMap& geometry, const std::vector<PlaceProposal>& proposals, bool live) {
@@ -713,7 +713,7 @@ class Submap::Impl {
     }
   }
 
-  SubmapArxiv& arxiv_;
+  Archive& archive_;
   const double map_range_squared_;
   const bool local_feedback_, local_feedback_ba_;
   LocalPlaneExchange local_planes_;
@@ -732,7 +732,7 @@ class Submap::Impl {
   size_t cache_bytes_ = 0;
 };
 
-Submap::Submap(SubmapArxiv& arxiv, const Config::MethodB& config) : impl_(std::make_unique<Impl>(arxiv, config)) {}
+Submap::Submap(Archive& archive, const Config::MethodB& config) : impl_(std::make_unique<Impl>(archive, config)) {}
 Submap::~Submap() = default;
 LocalPlaneExchange& Submap::localPlanes() { return impl_->localPlanes(); }
 void Submap::build(InertialFrame frame) { impl_->build(std::move(frame)); }

@@ -1,6 +1,6 @@
 #include <chrono>
 #include <filesystem>
-#include <sapphire/odometry/pipeline.hpp>
+#include <sapphire/system/pipeline.hpp>
 #include <stdexcept>
 
 namespace {

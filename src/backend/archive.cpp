@@ -1,5 +1,5 @@
-#include <sapphire/backend/submap_arxiv.hpp>
-#include <sapphire/config.hpp>
+#include <sapphire/backend/archive.hpp>
+#include <sapphire/common/config.hpp>
 
 #include <spdlog/spdlog.h>
 
@@ -87,7 +87,7 @@ int wrap(int cell) { return (cell + width + width / 2) % width - width / 2; }
 
 }  // namespace
 
-class SubmapArxiv::Impl {
+class Archive::Impl {
  public:
   explicit Impl(const std::filesystem::path& directory)
       : blocks_(directory / "blocks"), places_(directory / "places") {
@@ -282,16 +282,16 @@ class SubmapArxiv::Impl {
   double travel_ = 0.;
 };
 
-SubmapArxiv::SubmapArxiv(std::filesystem::path directory) : impl_(std::make_unique<Impl>(std::move(directory))) {}
-SubmapArxiv::~SubmapArxiv() = default;
-void SubmapArxiv::write(std::size_t id, const GaussianVoxelMap& map) { impl_->write(id, map); }
-std::unique_ptr<GaussianVoxelMap> SubmapArxiv::read(std::size_t id, std::size_t* bytes) const { return impl_->read(id, bytes); }
+Archive::Archive(std::filesystem::path directory) : impl_(std::make_unique<Impl>(std::move(directory))) {}
+Archive::~Archive() = default;
+void Archive::write(std::size_t id, const GaussianVoxelMap& map) { impl_->write(id, map); }
+std::unique_ptr<GaussianVoxelMap> Archive::read(std::size_t id, std::size_t* bytes) const { return impl_->read(id, bytes); }
 
-std::vector<PlaceProposal> SubmapArxiv::indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor) {
+std::vector<PlaceProposal> Archive::indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor) {
   return impl_->indexAndQuery(map, track_anchor);
 }
 
-void SubmapArxiv::publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks) {
+void Archive::publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks) {
   if (blocks.empty()) return;
   const auto& target = blocks.front();
   const Isometry3d target_from_global = target.global_from_block.inverse();

@@ -17,7 +17,7 @@
 #include <Eigen/Core>
 
 #include "tsl/robin_map.h"
-#include <sapphire/utils.hpp>
+#include <sapphire/common/utils.hpp>
 
 
 namespace sapphire {

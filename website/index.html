@@ -483,7 +483,7 @@
                   The ROS wrappers only translate messages, frames, timing, and
                   profiles. The estimator remains a standalone C++17 library.
                 </p>
-                <a class="text-link" href="https://github.com/wagdeer/sapphire/blob/main/include/sapphire/odometry/pipeline.hpp" target="_blank" rel="noreferrer">
+                <a class="text-link" href="https://github.com/wagdeer/sapphire/blob/main/include/sapphire/system/pipeline.hpp" target="_blank" rel="noreferrer">
                   Inspect the pipeline API
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
                 </a>
@@ -536,8 +536,8 @@
                   <span>minimal_core.cpp</span>
                   <button type="button" class="copy-button" data-copy-target="code-core">Copy</button>
                 </div>
-                <pre id="code-core"><code><span class="code-keyword">#include</span> <span class="code-string">&lt;sapphire/config.hpp&gt;</span>
-<span class="code-keyword">#include</span> <span class="code-string">&lt;sapphire/odometry/pipeline.hpp&gt;</span>
+                <pre id="code-core"><code><span class="code-keyword">#include</span> <span class="code-string">&lt;sapphire/common/config.hpp&gt;</span>
+<span class="code-keyword">#include</span> <span class="code-string">&lt;sapphire/system/pipeline.hpp&gt;</span>
 
 <span class="code-keyword">auto</span> config = sapphire::loadConfig(<span class="code-string">"cfg/mid360.toml"</span>);
 sapphire::OdometryPipeline pipeline(config);

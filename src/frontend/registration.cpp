@@ -1,9 +1,9 @@
-#include <sapphire/odometry/registration.hpp>
+#include <sapphire/frontend/registration.hpp>
 
 #include <Eigen/Cholesky>
 #include <Eigen/Eigenvalues>
-#include <sapphire/backend/submap_arxiv.hpp>
-#include <sapphire/utils.hpp>
+#include <sapphire/backend/archive.hpp>
+#include <sapphire/common/utils.hpp>
 #include <spdlog/spdlog.h>
 
 #include <tbb/enumerable_thread_specific.h>

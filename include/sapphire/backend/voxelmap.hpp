@@ -8,8 +8,8 @@
 #include <memory>
 #include <memory_resource>
 #include <optional>
-#include <sapphire/types.hpp>
-#include <sapphire/utils.hpp>
+#include <sapphire/common/types.hpp>
+#include <sapphire/common/utils.hpp>
 #include <vector>
 
 #include "tsl/robin_map.h"

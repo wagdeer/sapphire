@@ -121,7 +121,7 @@ parameter search.
 ## Current code the change has to fit
 
 `OdometryPipeline` owns recovery. The constants are file-local in
-`src/odometry/pipeline.cpp`:
+`src/system/pipeline.cpp`:
 
 - reset when `registration_reject_streak_ >= recovery_after_rejections` and
   `recovery_count_ < 3`;
@@ -491,7 +491,7 @@ formula already does this. Keep it.
 ## Configuration
 
 Struct default is disabled. Add the fields under `Config::Pgo` and register
-them in `src/config.cpp` (`kNumbers`, `kInts`, `kBools`, and
+them in `src/common/config.cpp` (`kNumbers`, `kInts`, `kBools`, and
 `validateConfig`). Unknown TOML keys are rejected, so every key below has to
 be in the schema before either HILTI file sets it.
 
@@ -569,12 +569,12 @@ Epoch 0 is not an unanchored epoch.
 
 Edit:
 
-- `include/sapphire/types.hpp`
+- `include/sapphire/common/types.hpp`
 - `include/sapphire/backend/pose_graph.hpp`
 - `src/backend/pose_graph.cpp`
-- `src/config.cpp`
-- `include/sapphire/odometry/pipeline.hpp`
-- `src/odometry/pipeline.cpp`
+- `src/common/config.cpp`
+- `include/sapphire/system/pipeline.hpp`
+- `src/system/pipeline.cpp`
 - `tests/config_test.cpp`
 - `tests/pose_graph_test.cpp`
 - `cfg/hilti_2022_handheld.toml`
@@ -583,7 +583,7 @@ Edit:
 Leave alone:
 
 - `SubmapManager` behavior
-- `src/odometry/registration.cpp`
+- `src/frontend/registration.cpp`
 - ESKF sources
 - occupancy sources
 - loop thresholds

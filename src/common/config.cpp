@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <limits>
 #include <optional>
-#include <sapphire/config.hpp>
+#include <sapphire/common/config.hpp>
 #include <sstream>
 #include <stdexcept>
 #include <string>

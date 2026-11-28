@@ -2,9 +2,9 @@
 
 #include <deque>
 #include <optional>
-#include <sapphire/odometry/ieskf.hpp>
-#include <sapphire/odometry/localmap.hpp>
-#include <sapphire/odometry/voxel_filter.hpp>
+#include <sapphire/frontend/ieskf.hpp>
+#include <sapphire/frontend/localmap.hpp>
+#include <sapphire/common/voxel_filter.hpp>
 
 #include "tsl/robin_hood.h"
 

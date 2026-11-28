@@ -1,7 +1,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
-#include <sapphire/ring_buffer.hpp>
+#include <sapphire/common/ring_buffer.hpp>
 #include <string>
 #include <vector>
 

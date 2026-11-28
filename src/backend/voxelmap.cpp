@@ -1,5 +1,5 @@
-#include <sapphire/mapping/voxelmap.hpp>
-#include <sapphire/utils.hpp>
+#include <sapphire/backend/voxelmap.hpp>
+#include <sapphire/common/utils.hpp>
 
 #include <Eigen/Eigenvalues>
 #include <algorithm>
