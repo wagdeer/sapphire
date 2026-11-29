@@ -230,7 +230,7 @@ struct Config {
 
   /// Optional LiDAR time classification. Omitted TOML keys stay automatic.
   /// time_field, time_unit, time_ref, max_scan_duration, and header_tolerance
-  /// match sensor::IngestConfig. A failed classification drops the scan.
+  /// match sensor::DecodeConfig. A failed classification drops the scan.
   struct Sensor {
     struct Lidar {
       std::string time_field = "auto";

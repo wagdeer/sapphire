@@ -1,7 +1,7 @@
 #pragma once
 
 #include <filesystem>
-#include <sapphire/common/cloud_ingest.hpp>
+#include <sapphire/common/cloud_decode.hpp>
 #include <sapphire/common/types.hpp>
 
 namespace sapphire {
@@ -33,13 +33,13 @@ std::filesystem::path trajectoryOutputPath(const Config& config);
 /// Copy the schema lidar time fields into the runtime lock. This is the only
 /// place those fields are transferred; ROS wrappers do not copy them again.
 inline sensor::LidarTimeSession makeLidarTimeSession(const Config::Sensor::Lidar& lidar) {
-  sensor::IngestConfig ingest;
-  ingest.time_field = lidar.time_field;
-  ingest.time_unit = lidar.time_unit;
-  ingest.time_ref = lidar.time_ref;
-  ingest.max_scan_duration = lidar.max_scan_duration;
-  ingest.header_tolerance = lidar.header_tolerance;
-  return sensor::LidarTimeSession(ingest);
+  sensor::DecodeConfig decode;
+  decode.time_field = lidar.time_field;
+  decode.time_unit = lidar.time_unit;
+  decode.time_ref = lidar.time_ref;
+  decode.max_scan_duration = lidar.max_scan_duration;
+  decode.header_tolerance = lidar.header_tolerance;
+  return sensor::LidarTimeSession(decode);
 }
 
 }  // namespace sapphire

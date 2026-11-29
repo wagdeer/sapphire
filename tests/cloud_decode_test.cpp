@@ -6,7 +6,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
-#include <sapphire/common/cloud_ingest.hpp>
+#include <sapphire/common/cloud_decode.hpp>
 #include <string>
 #include <vector>
 
@@ -165,11 +165,11 @@ void check(bool cond, const std::string& what) {
   }
 }
 
-void checkRejectedLayout(const CloudView& cloud, const IngestConfig& cfg, const char* name) {
+void checkRejectedLayout(const CloudView& cloud, const DecodeConfig& cfg, const char* name) {
   bool threw = false;
-  IngestResult result;
+  DecodeResult result;
   try {
-    result = ingest(cloud, cfg);
+    result = decode(cloud, cfg);
   } catch (const std::exception&) {
     threw = true;
   }
@@ -182,7 +182,7 @@ void checkRejectedLayout(const CloudView& cloud, const IngestConfig& cfg, const 
   check(result.time.note.find("shorter") != std::string::npos, std::string(name) + ": reports a short buffer");
 }
 
-void report(const char* name, const IngestResult& result, TimeUnit unit, TimeRef ref, double span, bool expect_ok = true) {
+void report(const char* name, const DecodeResult& result, TimeUnit unit, TimeRef ref, double span, bool expect_ok = true) {
   const auto& time = result.time;
   std::printf(
       "  %-34s ok=%d field=%-11s unit=%-2s ref=%-8s span=%.6fs "
@@ -254,12 +254,12 @@ void testLidarTimeSession() {
     }
   }
   {
-    IngestConfig cfg;
+    DecodeConfig cfg;
     cfg.max_scan_duration = 2.0;
     LidarTimeSession session(cfg);
     Builder first;
     fillTimed(first, kHeader, 0.0, 0.1);
-    const IngestResult first_result = session.ingest(first.view());
+    const DecodeResult first_result = session.decode(first.view());
     const LidarTimeSession::Commit first_commit = session.commit(first_result);
     check(first_commit.accept, "first scan is accepted");
     check(first_commit.just_locked, "first success locks");
@@ -271,10 +271,10 @@ void testLidarTimeSession() {
 
     Builder ambiguous;
     fillTimed(ambiguous, kHeader, 0.0, 1.5);
-    IngestConfig automatic = cfg;
-    const IngestResult unlocked = ingest(ambiguous.view(), automatic);
+    DecodeConfig automatic = cfg;
+    const DecodeResult unlocked = decode(ambiguous.view(), automatic);
     check(!unlocked.time.ok, "span 1.5 s is ambiguous before the lock");
-    const IngestResult second_result = session.ingest(ambiguous.view());
+    const DecodeResult second_result = session.decode(ambiguous.view());
     check(second_result.time.ok, "locked seconds accept the ambiguous span");
     check(second_result.time.unit == TimeUnit::Seconds, "locked unit stays seconds");
     const LidarTimeSession::Commit second_commit = session.commit(second_result);
@@ -282,26 +282,26 @@ void testLidarTimeSession() {
     check(second_commit.warn_span_ratio, "span ratio above 10 warns once");
     check(std::abs(second_commit.locked_span_s - 0.1) < 1e-9, "warning keeps the locked span");
     check(std::abs(second_commit.span_s - 1.5) < 1e-9, "warning reports the new span");
-    const LidarTimeSession::Commit third_commit = session.commit(session.ingest(ambiguous.view()));
+    const LidarTimeSession::Commit third_commit = session.commit(session.decode(ambiguous.view()));
     check(third_commit.accept && !third_commit.warn_span_ratio, "span warning is not repeated");
   }
   {
-    IngestConfig cfg;
+    DecodeConfig cfg;
     cfg.max_scan_duration = 2.0;
     LidarTimeSession session(cfg);
     Builder first;
     fillTimed(first, kHeader, 0.0, 0.1);
-    check(session.commit(session.ingest(first.view())).just_locked, "boundary session locks");
+    check(session.commit(session.decode(first.view())).just_locked, "boundary session locks");
     Builder ten;
     fillTimed(ten, kHeader, 0.0, 1.0);
-    const LidarTimeSession::Commit at_ten = session.commit(session.ingest(ten.view()));
+    const LidarTimeSession::Commit at_ten = session.commit(session.decode(ten.view()));
     check(at_ten.accept && !at_ten.warn_span_ratio, "span ratio of exactly 10 does not warn");
     Builder over;
     fillTimed(over, kHeader, 0.0, 1.01);
-    check(session.commit(session.ingest(over.view())).warn_span_ratio, "span ratio above 10 warns");
+    check(session.commit(session.decode(over.view())).warn_span_ratio, "span ratio above 10 warns");
   }
   {
-    LidarTimeSession session(IngestConfig{});
+    LidarTimeSession session(DecodeConfig{});
     Builder bare;
     bare.add("x", 7);
     bare.add("y", 7);
@@ -311,21 +311,21 @@ void testLidarTimeSession() {
     for (size_t i = 0; i < 4; ++i) {
       bare.xyz(i, 1.0, 2.0, 3.0);
     }
-    const IngestResult rejected = session.ingest(bare.view());
+    const DecodeResult rejected = session.decode(bare.view());
     const LidarTimeSession::Commit dropped = session.commit(rejected);
     check(!dropped.accept, "unclassified scan is dropped");
-    check(dropped.drop_reason == rejected.time.note, "drop reason is the ingest note");
+    check(dropped.drop_reason == rejected.time.note, "drop reason is the decode note");
     check(!session.locked(), "a rejected scan does not lock");
     check(session.config().time_field == "auto", "rejection leaves the policy automatic");
 
     Builder good;
     fillTimed(good, kHeader, 0.0, 1e8);
-    const LidarTimeSession::Commit locked = session.commit(session.ingest(good.view()));
+    const LidarTimeSession::Commit locked = session.commit(session.decode(good.view()));
     check(locked.accept && locked.just_locked, "a later classified scan can still lock");
     check(session.config().time_unit == "ns", "Livox-sized span locks nanoseconds");
   }
   {
-    LidarTimeSession session(IngestConfig{});
+    LidarTimeSession session(DecodeConfig{});
     Builder bare;
     bare.add("x", 7);
     bare.add("y", 7);
@@ -335,19 +335,19 @@ void testLidarTimeSession() {
     for (size_t i = 0; i < 4; ++i) {
       bare.xyz(i, 1.0, 2.0, 3.0);
     }
-    const IngestResult rejected = session.ingest(bare.view());
+    const DecodeResult rejected = session.decode(bare.view());
     const LidarTimeSession::Commit dropped = session.commit(rejected);
     check(!dropped.accept, "unclassified scan is dropped without a point-time option");
-    check(dropped.drop_reason == rejected.time.note, "drop reason is the ingest note");
+    check(dropped.drop_reason == rejected.time.note, "drop reason is the decode note");
     check(!session.locked(), "a rejected scan does not lock");
   }
   {
-    LidarTimeSession session(IngestConfig{});
+    LidarTimeSession session(DecodeConfig{});
     CloudView empty;
     empty.header_stamp = kHeader;
-    const LidarTimeSession::Commit dropped = session.commit(session.ingest(empty));
+    const LidarTimeSession::Commit dropped = session.commit(session.decode(empty));
     check(!dropped.accept, "empty cloud is dropped");
-    check(dropped.drop_reason.find("empty") != std::string::npos, "empty cloud reports the ingest note");
+    check(dropped.drop_reason.find("empty") != std::string::npos, "empty cloud reports the decode note");
     check(!session.locked(), "empty cloud does not lock");
 
     Builder nonfinite;
@@ -355,27 +355,27 @@ void testLidarTimeSession() {
     for (size_t i = 0; i < 8; ++i) {
       nonfinite.set(i, "x", std::numeric_limits<double>::quiet_NaN());
     }
-    const LidarTimeSession::Commit dropped_points = session.commit(session.ingest(nonfinite.view()));
+    const LidarTimeSession::Commit dropped_points = session.commit(session.decode(nonfinite.view()));
     check(!dropped_points.accept, "non-finite points are dropped");
     check(dropped_points.drop_reason == "no points", "non-finite points use the empty-cloud reason");
     check(!session.locked(), "dropped points do not lock");
   }
   {
-    LidarTimeSession session(IngestConfig{});
+    LidarTimeSession session(DecodeConfig{});
     Builder shifted;
     fillTimed(shifted, kHeader, kHeader + 2.0, kHeader + 2.1);
-    const LidarTimeSession::Commit first = session.commit(session.ingest(shifted.view()));
+    const LidarTimeSession::Commit first = session.commit(session.decode(shifted.view()));
     check(first.accept && first.just_locked, "shifted absolute time locks");
     check(first.warn_header_mismatch, "header mismatch warns on the lock frame");
     check(std::abs(first.header_offset_s - 2.0) < 1e-6, "header offset is two seconds");
-    const LidarTimeSession::Commit second = session.commit(session.ingest(shifted.view()));
+    const LidarTimeSession::Commit second = session.commit(session.decode(shifted.view()));
     check(second.accept && !second.warn_header_mismatch, "header mismatch warns once");
   }
 }
 
 int main() {
   const size_t N = 1000;
-  IngestConfig cfg;
+  DecodeConfig cfg;
   check(cfg.max_scan_duration == 0.5, "default max_scan_duration is 0.5 s");
 
   std::printf("== 1. Livox Mid-360 PointCloud2\n");
@@ -398,7 +398,7 @@ int main() {
       }
       b.set(i, "timestamp", 99829965.0 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("livox_mid360/rel_ns_float64", result, TimeUnit::Nano, TimeRef::Relative, 0.099829965);
     check(std::abs(result.time.t_min_abs - kHeader) < 1e-6, "livox: t_min == header");
     check(result.points.size() == N, "livox: origin return is kept");
@@ -419,7 +419,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "offset_time", 100000000.0 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("livox_legacy/rel_ns_uint32", result, TimeUnit::Nano, TimeRef::Relative, 0.1);
   }
 
@@ -438,7 +438,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", kHeader + 0.0001 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("hesai/abs_s_float64", result, TimeUnit::Seconds, TimeRef::Absolute, 0.0999);
     check(std::abs(result.time.t_min_abs - kHeader) < 1e-6, "hesai: t_min == header");
   }
@@ -458,7 +458,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", kHeader + 0.0001 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("robosense/abs_s_float64", result, TimeUnit::Seconds, TimeRef::Absolute, 0.0999);
   }
 
@@ -477,7 +477,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "time", -0.002 + 0.1 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("velodyne/rel_s_float32_signed", result, TimeUnit::Seconds, TimeRef::Relative, 0.1);
     check(std::abs(result.time.t_min_abs - (kHeader - 0.002)) < 1e-6, "velodyne: t_min == header-2ms");
   }
@@ -501,7 +501,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "t", 100000000.0 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("ouster/rel_ns_uint32", result, TimeUnit::Nano, TimeRef::Relative, 0.1);
   }
 
@@ -519,7 +519,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "time", 100.0 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("generic/rel_ms_uint32", result, TimeUnit::Milli, TimeRef::Relative, 0.1);
   }
   {
@@ -535,7 +535,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", kHeader * 1e6 + 100.0 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("generic/abs_us_float64", result, TimeUnit::Micro, TimeRef::Absolute, 0.0999);
   }
   {
@@ -551,7 +551,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", kHeader * 1e9 + 1e5 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("generic/abs_ns_float64", result, TimeUnit::Nano, TimeRef::Absolute, 0.0999);
   }
 
@@ -567,7 +567,7 @@ int main() {
     for (size_t i = 0; i < N; ++i) {
       b.xyz(i, 5.0, 1.0, 2.0);
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("no_time_field", result, TimeUnit::Seconds, TimeRef::Relative, 0.0, false);
     check(result.points.size() == N, "no_time_field: points still delivered");
     check(result.points.size() == N && std::abs(result.points.front().stamp - kHeader) < 1e-9, "no_time_field: stamp is the header");
@@ -585,7 +585,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", 0.0);
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("constant_timestamps", result, TimeUnit::Seconds, TimeRef::Relative, 0.0, false);
     check(result.points.size() == N, "constant timestamps: points kept");
     check(result.dropped_time == 0, "constant timestamps: dropped_time stays 0");
@@ -604,7 +604,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "t", 1.5e12 + 1e5 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("uptime_ns_ambiguous", result, TimeUnit::Nano, TimeRef::Absolute, 0.0, false);
     check(result.points.size() == N, "uptime: points still delivered");
     check(result.time.note.find("min=") != std::string::npos, "uptime: note has min");
@@ -628,7 +628,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", kHeader + 1e8 + 1e-4 * static_cast<double>(i));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("absolute_wrong_epoch", result, TimeUnit::Seconds, TimeRef::Absolute, 0.0999);
     check(result.time.header_mismatch, "wrong epoch: mismatch is flagged");
     check(std::abs(result.time.header_offset_s - 1e8) < 1.0, "wrong epoch: offset is visible");
@@ -663,7 +663,7 @@ int main() {
         std::memcpy(base + 18, &t, 8);
       }
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     check(result.time.ok, "organized: classifies");
     check(result.points.size() == w * h, "organized: all points kept");
     check(result.points.size() == w * h && result.points[4].x == 100.0f, "organized: row 1 read through row_step padding");
@@ -686,7 +686,7 @@ int main() {
         b.set(i, "timestamp", 1e8 * static_cast<double>(i) / static_cast<double>(N - 1));
       }
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     check(result.time.ok, "NaN timestamp: classification succeeds");
     check(result.dropped_time == 1, "NaN timestamp: dropped");
     bool any_nan = false;
@@ -710,7 +710,7 @@ int main() {
       b.xyz(i, 5.0, 1.0, 2.0);
       b.set(i, "timestamp", std::numeric_limits<double>::quiet_NaN());
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     check(!result.time.ok, "all-NaN time: classification fails");
     check(result.dropped_time == 0, "all-NaN time: dropped_time stays 0");
     check(result.points.size() == N, "all-NaN time: xyz points kept");
@@ -719,7 +719,7 @@ int main() {
 
   std::printf("== 10. unit window\n");
   {
-    IngestConfig wide = cfg;
+    DecodeConfig wide = cfg;
     wide.max_scan_duration = 2.0;
     const TimeDecision decision = classifyTime(0.0, 1.5, kHeader, wide, "time");
     check(!decision.ok, "span_raw 1.5 with 2 s window is ambiguous");
@@ -767,7 +767,7 @@ int main() {
       b.set(i, "timestamp", kHeader + 0.0001 * static_cast<double>(i));
       b.set(i, "t", 1e8 * static_cast<double>(i) / (N - 1));
     }
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     check(result.time.ok, "field order: classifies");
     check(result.time.field == "t", "field order: t precedes timestamp");
     check(result.time.unit == TimeUnit::Nano, "field order: t is nanoseconds");
@@ -790,7 +790,7 @@ int main() {
     std::memcpy(little, &host, 4);
     b.swapEndian();
     check(b.data[0] != little[0], "big-endian xyz fixture differs from host bytes");
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     check(result.time.ok, "big-endian xyz: classifies");
     check(result.points.size() == 8, "big-endian xyz: points kept");
     check(result.points.size() == 8 && std::abs(result.points[3].x - 5.25f) < 1e-5f && std::abs(result.points[3].y - (-1.5f)) < 1e-5f &&
@@ -812,7 +812,7 @@ int main() {
       b.set(i, "timestamp", 1e8 * static_cast<double>(i) / static_cast<double>(N - 1));
     }
     b.swapEndian();
-    auto result = ingest(b.view(), cfg);
+    auto result = decode(b.view(), cfg);
     report("bigendian/rel_ns_float64", result, TimeUnit::Nano, TimeRef::Relative, 0.1);
     check(std::abs(result.time.t_min_abs - kHeader) < 1e-6, "big-endian time: t_min == header");
     check(result.points.size() == N && std::abs(result.points.back().stamp - (kHeader + 0.1)) < 1e-4, "big-endian time: last stamp");
@@ -835,7 +835,7 @@ int main() {
         field.offset = cloud.point_step;
       }
     }
-    auto result = ingest(cloud, cfg);
+    auto result = decode(cloud, cfg);
     check(!result.time.ok, "time field past point_step fails");
     check(result.points.empty(), "time field past point_step yields no points");
     check(result.time.note.find("timestamp") != std::string::npos, "time field past point_step names the field");
@@ -854,7 +854,7 @@ int main() {
     }
     CloudView cloud = b.view();
     cloud.data_size = cloud.point_count * cloud.point_step - 1;
-    auto result = ingest(cloud, cfg);
+    auto result = decode(cloud, cfg);
     check(!result.time.ok, "short data is rejected");
     check(result.points.empty(), "short data yields no points");
   }
@@ -872,7 +872,7 @@ int main() {
     }
     CloudView cloud = b.view();
     cloud.width = 3;
-    auto result = ingest(cloud, cfg);
+    auto result = decode(cloud, cfg);
     check(!result.time.ok, "width that does not divide point_count is rejected");
     check(result.points.empty(), "bad width yields no points");
   }
@@ -892,7 +892,7 @@ int main() {
     cloud.width = 4;
     cloud.row_step = cloud.point_step * 4 - 1;
     cloud.data_size = cloud.point_count * cloud.point_step;
-    auto result = ingest(cloud, cfg);
+    auto result = decode(cloud, cfg);
     check(!result.time.ok, "short row_step is rejected");
     check(result.points.empty(), "short row_step yields no points");
   }

@@ -108,14 +108,14 @@ if(BUILD_TESTING)
     sapphire_enable_release_ipo(sapphire_pipeline_imu_boundary_test)
     add_test(NAME sapphire_pipeline_imu_boundary_test COMMAND sapphire_pipeline_imu_boundary_test)
 
-    add_executable(sapphire_cloud_ingest_test
-        tests/cloud_ingest_test.cpp
+    add_executable(sapphire_cloud_decode_test
+        tests/cloud_decode_test.cpp
     )
-    target_include_directories(sapphire_cloud_ingest_test PRIVATE
+    target_include_directories(sapphire_cloud_decode_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
-    sapphire_enable_release_ipo(sapphire_cloud_ingest_test)
-    add_test(NAME sapphire_cloud_ingest_test COMMAND sapphire_cloud_ingest_test)
+    sapphire_enable_release_ipo(sapphire_cloud_decode_test)
+    add_test(NAME sapphire_cloud_decode_test COMMAND sapphire_cloud_decode_test)
 
     add_executable(sapphire_tum_test
         tests/tum_test.cpp

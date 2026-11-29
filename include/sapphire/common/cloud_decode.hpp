@@ -1,5 +1,5 @@
-// PointCloud2 ingestion. Header-only; the ROS wrapper builds a CloudView and
-// the core never parses sensor_msgs itself.
+// Decode a packed point cloud into canonical points. Header-only; the ROS
+// wrapper builds a CloudView and the core never parses sensor_msgs itself.
 //
 // Point::timestamp / CanonicalPoint::stamp are absolute seconds on the same
 // clock as ImuData.stamp. Unit comes from the scan span, not the magnitude.
@@ -114,7 +114,7 @@ inline bool parseTimeRef(const std::string& name, TimeRef& ref) {
 // time_field / time_unit / time_ref default to automatic classification.
 // Defaults match Config::Sensor::Lidar. A failed classification drops the
 // scan when the frame is committed.
-struct IngestConfig {
+struct DecodeConfig {
   std::string time_field = "auto";
   std::string time_unit = "auto";
   std::string time_ref = "auto";
@@ -136,7 +136,7 @@ struct TimeDecision {
   std::string note;
 };
 
-struct IngestResult {
+struct DecodeResult {
   std::vector<CanonicalPoint> points;
   TimeDecision time;
   size_t input_points = 0;
@@ -339,7 +339,7 @@ inline const FieldDescriptor* findFirst(const CloudView& view, const std::vector
 // A scan lasts between 1 ms and max_scan_duration. Exactly one of
 // {s, ms, us, ns} must land in that window. More than one candidate is a
 // failure; the largest unit is not preferred.
-inline TimeDecision classifyTime(double raw_min, double raw_max, double header_stamp, const IngestConfig& cfg, const std::string& field_name) {
+inline TimeDecision classifyTime(double raw_min, double raw_max, double header_stamp, const DecodeConfig& cfg, const std::string& field_name) {
   TimeDecision decision;
   decision.field = field_name;
 
@@ -438,8 +438,8 @@ inline TimeDecision classifyTime(double raw_min, double raw_max, double header_s
   return decision;
 }
 
-inline IngestResult ingest(const CloudView& view, const IngestConfig& cfg) {
-  IngestResult out;
+inline DecodeResult decode(const CloudView& view, const DecodeConfig& cfg) {
+  DecodeResult out;
   out.input_points = view.point_count;
 
   const FieldDescriptor* fx = findField(view, "x");
@@ -563,11 +563,11 @@ inline IngestResult ingest(const CloudView& view, const IngestConfig& cfg) {
   return out;
 }
 
-// Owns the lidar time policy for one stream: the ingest config and the lock
+// Owns the lidar time policy for one stream: the decode config and the lock
 // taken from the first successful classification. A failed classification
 // drops the frame. Later scans reuse that field, unit, and reference.
 // Callers still turn sensor messages into CloudView and print the Commit
-// flags. ingest() does not mutate the session. commit() is not thread-safe;
+// flags. decode() does not mutate the session. commit() is not thread-safe;
 // the caller serializes frames. A non-finite header stamp is the caller's
 // check and must not be committed.
 class LidarTimeSession {
@@ -585,44 +585,44 @@ class LidarTimeSession {
 
   LidarTimeSession() = default;
 
-  explicit LidarTimeSession(IngestConfig config) : config_(std::move(config)) {}
+  explicit LidarTimeSession(DecodeConfig config) : config_(std::move(config)) {}
 
-  const IngestConfig& config() const { return config_; }
+  const DecodeConfig& config() const { return config_; }
   bool locked() const { return locked_; }
 
-  IngestResult ingest(const CloudView& view) const { return sapphire::sensor::ingest(view, config_); }
+  DecodeResult decode(const CloudView& view) const { return sapphire::sensor::decode(view, config_); }
 
-  Commit commit(const IngestResult& ingested) {
+  Commit commit(const DecodeResult& decoded) {
     Commit decision;
-    if (ingested.points.empty()) {
-      decision.drop_reason = ingested.time.note.empty() ? "no points" : ingested.time.note;
+    if (decoded.points.empty()) {
+      decision.drop_reason = decoded.time.note.empty() ? "no points" : decoded.time.note;
       return decision;
     }
-    if (!ingested.time.ok) {
-      decision.drop_reason = ingested.time.note;
+    if (!decoded.time.ok) {
+      decision.drop_reason = decoded.time.note;
       return decision;
     }
 
     decision.accept = true;
-    decision.span_s = ingested.time.span_s;
-    decision.header_offset_s = ingested.time.header_offset_s;
+    decision.span_s = decoded.time.span_s;
+    decision.header_offset_s = decoded.time.header_offset_s;
     decision.locked_span_s = locked_span_s_;
-    if (ingested.time.ok && !locked_) {
-      config_.time_field = ingested.time.field;
-      config_.time_unit = unitName(ingested.time.unit);
-      config_.time_ref = refName(ingested.time.ref);
-      locked_span_s_ = ingested.time.span_s;
+    if (decoded.time.ok && !locked_) {
+      config_.time_field = decoded.time.field;
+      config_.time_unit = unitName(decoded.time.unit);
+      config_.time_ref = refName(decoded.time.ref);
+      locked_span_s_ = decoded.time.span_s;
       locked_ = true;
       decision.just_locked = true;
       decision.locked_span_s = locked_span_s_;
-    } else if (ingested.time.ok && locked_ && locked_span_s_ > 0.0 && !warned_span_ratio_) {
-      const double ratio = ingested.time.span_s / locked_span_s_;
+    } else if (decoded.time.ok && locked_ && locked_span_s_ > 0.0 && !warned_span_ratio_) {
+      const double ratio = decoded.time.span_s / locked_span_s_;
       if (ratio > 10.0 || ratio < 0.1) {
         warned_span_ratio_ = true;
         decision.warn_span_ratio = true;
       }
     }
-    if (ingested.time.ok && ingested.time.header_mismatch && !warned_header_mismatch_) {
+    if (decoded.time.ok && decoded.time.header_mismatch && !warned_header_mismatch_) {
       warned_header_mismatch_ = true;
       decision.warn_header_mismatch = true;
     }
@@ -630,7 +630,7 @@ class LidarTimeSession {
   }
 
  private:
-  IngestConfig config_;
+  DecodeConfig config_;
   bool locked_ = false;
   double locked_span_s_ = 0.0;
   bool warned_span_ratio_ = false;

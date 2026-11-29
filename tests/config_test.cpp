@@ -449,13 +449,13 @@ void testLidarTimeSessionCopiesSchema() {
   expectNear(session.config().header_tolerance, 0.25, "session copies header_tolerance");
   expect(!session.locked(), "a new session is not locked");
 
-  const sapphire::sensor::IngestConfig ingest;
+  const sapphire::sensor::DecodeConfig decode;
   const sapphire::Config defaults;
-  expect(ingest.time_field == defaults.sensor.lidar.time_field && ingest.time_unit == defaults.sensor.lidar.time_unit &&
-             ingest.time_ref == defaults.sensor.lidar.time_ref,
-         "ingest and schema time strings share defaults");
-  expectNear(ingest.max_scan_duration, defaults.sensor.lidar.max_scan_duration, "ingest and schema share max_scan_duration");
-  expectNear(ingest.header_tolerance, defaults.sensor.lidar.header_tolerance, "ingest and schema share header_tolerance");
+  expect(decode.time_field == defaults.sensor.lidar.time_field && decode.time_unit == defaults.sensor.lidar.time_unit &&
+             decode.time_ref == defaults.sensor.lidar.time_ref,
+         "decode and schema time strings share defaults");
+  expectNear(decode.max_scan_duration, defaults.sensor.lidar.max_scan_duration, "decode and schema share max_scan_duration");
+  expectNear(decode.header_tolerance, defaults.sensor.lidar.header_tolerance, "decode and schema share header_tolerance");
 }
 
 void testMissingFieldRejected() {
