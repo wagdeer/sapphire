@@ -39,7 +39,7 @@ ImuBuffer::const_iterator firstImuAfter(const ImuBuffer& buffer, double stamp) {
 
 FilterImuSample toFilterSample(const ImuData& imu) { return {imu.stamp, imu.accel.cast<float>(), imu.gyro.cast<float>()}; }
 
-Isometry3d imuPose(const M3& rotation, const V3& position) {
+Isometry3d imuPose(const Eigen::Matrix3f& rotation, const Eigen::Vector3f& position) {
   auto pose = Isometry3d::Identity();
   pose.linear() = Eigen::Quaterniond(rotation.cast<double>()).normalized().toRotationMatrix();
   pose.translation() = position.cast<double>();

@@ -256,8 +256,10 @@ constexpr int kPoseDimension = 6;
 constexpr double kGravityMagnitude = 9.8;
 constexpr double kImuFactorWeight = .0002;
 const Eigen::Matrix3d I33 = Eigen::Matrix3d::Identity();
-const Mat_66<double> noiseMeas = (Mat_61<double>() << .01, .01, .01, 2., 2., 2.).finished().asDiagonal();
-const Mat_66<double> noiseWalk = .0001 * Mat_66<double>::Identity();
+// Variance of one IMU sample consumed by B: gyro, then specific force.
+const Eigen::Matrix<double, 6, 6> noiseMeas = (Eigen::Matrix<double, 6, 1>() << .01, .01, .01, 2., 2., 2.).finished().asDiagonal();
+// Random-walk density of gyro bias, then accelerometer bias. Integrated as Q dt.
+const Eigen::Matrix<double, 6, 6> noiseWalk = .0001 * Eigen::Matrix<double, 6, 6>::Identity();
 #define PLM(a) std::vector<Eigen::Matrix<double, a, a>, Eigen::aligned_allocator<Eigen::Matrix<double, a, a>>>
 #define PLV(a) std::vector<Eigen::Matrix<double, a, 1>, Eigen::aligned_allocator<Eigen::Matrix<double, a, 1>>>
 #define SKEW_SYM_MATRX(v) 0.0, -v[2], v[1], v[2], 0.0, -v[0], -v[1], v[0], 0.0
@@ -383,7 +385,8 @@ struct BundleState {
     ba.setZero();
     cov.setIdentity();
     cov *= 0.0001;
-    cov.block<6, 6>(9, 9) = Mat_66<double>::Identity() * 0.00001;
+    // Tighter prior on gyro bias and accelerometer bias.
+    cov.block<6, 6>(9, 9) = Eigen::Matrix<double, 6, 6>::Identity() * 0.00001;
   }
 };
 
@@ -774,11 +777,13 @@ class VoxelLidarFactors {
         Auk[i].block<3, 3>(0, 3) = combo2 * uk.transpose() + combo2.dot(uk) * I33;
         Auk[i] /= NN;
 
-        const Mat_61<double> &jjt = Auk[i].transpose() * uk;
+        // Jacobian of the plane residual for this pose: rotation, then translation.
+        const Eigen::Matrix<double, 6, 1> &jjt = Auk[i].transpose() * uk;
         JacT.block<6, 1>(6 * i, 0) += coe * jjt;
 
         const Eigen::Matrix3d &HRt = 2.0 / NN * (1.0 - ni / NN) * viRiTukukT[i];
-        Mat_66<double> Hb = Auk[i].transpose() * umumT * Auk[i];
+        // Pose Hessian, same tangent order.
+        Eigen::Matrix<double, 6, 6> Hb = Auk[i].transpose() * umumT * Auk[i];
         Hb.block<3, 3>(0, 0) += 2.0 / NN * (combo1 - RiTukhat * Pi) * RiTukhat - 2.0 / NN / NN * viRiTuk[i] * viRiTuk[i].transpose() -
                                 0.5 * skew(jjt.block<3, 1>(0, 0));
         Hb.block<3, 3>(0, 3) += HRt;
@@ -796,7 +801,8 @@ class VoxelLidarFactors {
           const auto &second = groups[next];
           const auto j = second.frame;
           double nj = second.moment.N;
-          Mat_66<double> Hb = Auk[i].transpose() * umumT * Auk[j];
+          // Cross-Hessian between two poses, rotation then translation.
+          Eigen::Matrix<double, 6, 6> Hb = Auk[i].transpose() * umumT * Auk[j];
           Hb.block<3, 3>(0, 0) += -2.0 / NN / NN * viRiTuk[i] * viRiTuk[j].transpose();
           Hb.block<3, 3>(0, 3) += -2.0 * nj / NN / NN * viRiTukukT[i];
           Hb.block<3, 3>(3, 0) += -2.0 * ni / NN / NN * viRiTukukT[j].transpose();
@@ -1113,13 +1119,15 @@ void addLidarFactors(const std::vector<InertialFrame> &frames, const std::vector
 }
 }  // namespace
 
-Mat_66<double> relativeOdometryCovariance(const std::vector<Isometry3d> &poses, std::size_t first, std::size_t end) {
-  Mat_66<double> covariance = Mat_66<double>::Zero();
-  Mat_66<double> per_frame = Mat_66<double>::Zero();
+Eigen::Matrix<double, 6, 6> relativeOdometryCovariance(const std::vector<Isometry3d> &poses, std::size_t first, std::size_t end) {
+  Eigen::Matrix<double, 6, 6> covariance = Eigen::Matrix<double, 6, 6>::Zero();
+  // Noise of one odometry step: rotation variance, then translation variance.
+  Eigen::Matrix<double, 6, 6> per_frame = Eigen::Matrix<double, 6, 6>::Zero();
   per_frame.diagonal() << 1e-6, 1e-6, 1e-6, 1e-4, 1e-4, 1e-4;
   for (std::size_t i = first + 1; i < end; ++i) {
     const Isometry3d delta = poses[i].inverse() * poses[i - 1];
-    Mat_66<double> adjoint = Mat_66<double>::Zero();
+    // Adjoint that carries a body-frame covariance across this relative pose.
+    Eigen::Matrix<double, 6, 6> adjoint = Eigen::Matrix<double, 6, 6>::Zero();
     adjoint.topLeftCorner<3, 3>() = delta.linear();
     adjoint.bottomRightCorner<3, 3>() = delta.linear();
     adjoint.bottomLeftCorner<3, 3>() = skew(delta.translation()) * delta.linear();
@@ -1191,10 +1199,12 @@ BaStats adjustInertial(const std::vector<InertialFrame> &frames, const std::vect
         Eigen::MatrixXd rhs = Eigen::MatrixXd::Zero(dim, 6);
         rhs.middleRows(offset, 6) = scale.segment(offset, 6).asDiagonal();
         const Eigen::MatrixXd columns = scale.asDiagonal() * elimination.solve(rhs);
-        const Mat_66<double> endpoint = columns.middleRows(offset, 6);
-        const Eigen::LLT<Mat_66<double>> end_factor((0.5 * (endpoint + endpoint.transpose())).eval());
+        // Marginal covariance of the last pose: rotation, then world translation.
+        const Eigen::Matrix<double, 6, 6> endpoint = columns.middleRows(offset, 6);
+        const Eigen::LLT<Eigen::Matrix<double, 6, 6>> end_factor((0.5 * (endpoint + endpoint.transpose())).eval());
         if (end_factor.info() == Eigen::Success && columns.allFinite()) {
-          Mat_66<double> tangent = Mat_66<double>::Identity();
+          // Rotates the translation block into the last body frame. Rotation stays unchanged.
+          Eigen::Matrix<double, 6, 6> tangent = Eigen::Matrix<double, 6, 6>::Identity();
           tangent.bottomRightCorner<3, 3>() = states.back().R.transpose();
           boundary->covariance = tangent * endpoint * tangent.transpose();
           boundary->position_sigma = std::sqrt(endpoint.bottomRightCorner<3, 3>().diagonal().maxCoeff());
@@ -1202,16 +1212,19 @@ BaStats adjustInertial(const std::vector<InertialFrame> &frames, const std::vect
           // Use the uncertainty of the same adjacent constraint exported
           // to PGO. Convert its right translation tangent into BA's world
           // position coordinates before testing the 3-sigma ellipsoid.
-          Mat_66<double> motion_covariance = relativeOdometryCovariance(poses, 0, poses.size());
+          Eigen::Matrix<double, 6, 6> motion_covariance = relativeOdometryCovariance(poses, 0, poses.size());
           motion_covariance = tangent.transpose() * motion_covariance * tangent;
-          const Eigen::LLT<Mat_66<double>> motion_noise(motion_covariance);
+          const Eigen::LLT<Eigen::Matrix<double, 6, 6>> motion_noise(motion_covariance);
           if (motion_noise.info() != Eigen::Success) return result;
-          const Mat_66<double> correction = 3. * motion_noise.matrixL().toDenseMatrix();
-          Mat_61<double> restore_endpoint;
+          // Three standard deviations of that odometry noise, in the solver tangent.
+          const Eigen::Matrix<double, 6, 6> correction = 3. * motion_noise.matrixL().toDenseMatrix();
+          // Tangent from the optimized endpoint back to the recorded pose: rotation vector, then translation.
+          Eigen::Matrix<double, 6, 1> restore_endpoint;
           const Eigen::AngleAxisd turn(states.back().R.transpose() * poses.back().linear());
           restore_endpoint << turn.angle() * turn.axis(), poses.back().translation() - states.back().p;
           const auto original_end = states.back();
-          std::vector<Mat_66<double>> motions(states.size(), Mat_66<double>::Zero());
+          // Pose motion of each frame when the endpoint moves by correction.
+          std::vector<Eigen::Matrix<double, 6, 6>> motions(states.size(), Eigen::Matrix<double, 6, 6>::Zero());
           for (Eigen::Index i = 0; i < offset; i += kInertialDimension) {
             const std::size_t frame = static_cast<std::size_t>(i / kInertialDimension + 1);
             const Eigen::Matrix<double, kInertialDimension, 6> gain =

@@ -6,15 +6,6 @@
 
 namespace sapphire {
 
-template <typename Scalar>
-using Mat_61 = Eigen::Matrix<Scalar, 6, 1>;
-
-template <typename Scalar>
-using Mat_66 = Eigen::Matrix<Scalar, 6, 6>;
-
-template <typename Scalar>
-using Vec_6 = Mat_61<Scalar>;
-
 inline constexpr std::array<float, 6> orders_min_dis2 = {
   0.062500, 0.125000, 0.250000, 0.312500, 0.375000, 100
 };

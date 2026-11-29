@@ -5,106 +5,91 @@
 #include <memory>
 #include <sapphire/common/types.hpp>
 #include <sapphire/common/utils.hpp>
-#include <vector>
 
 namespace sapphire {
 
-using scalar = float;
-using V3 = Eigen::Matrix<scalar, 3, 1>;
-using V18 = Eigen::Matrix<scalar, 18, 1>;
-using VV3 = std::vector<V3, Eigen::aligned_allocator<V3>>;
-using M3 = Eigen::Matrix<scalar, 3, 3>;
-using M4 = Eigen::Matrix<scalar, 4, 4>;
-using M18 = Eigen::Matrix<scalar, 18, 18>;
-using Quat = Eigen::Quaternion<scalar>;
-using V3d = Eigen::Matrix<double, 3, 1>;
-using M3d = Eigen::Matrix<double, 3, 3>;
-
 struct FilterRotation {
   FilterRotation() = default;
-  FilterRotation(const M3& rotation) : R_(rotation) {}
+  FilterRotation(const Eigen::Matrix3f& rotation) : R_(rotation) {}
 
-  static M3 hat(const V3& vector);
-  static V3 vee(const M3& matrix);
-  static FilterRotation Exp(const V3& rotation);
-  static FilterRotation Exp(const V3& rate, const scalar& dt);
-  M3 log(double* angle = nullptr) const noexcept;
-  V3 log_vee() const noexcept;
+  static Eigen::Matrix3f hat(const Eigen::Vector3f& vector);
+  static Eigen::Vector3f vee(const Eigen::Matrix3f& matrix);
+  static FilterRotation Exp(const Eigen::Vector3f& rotation);
+  static FilterRotation Exp(const Eigen::Vector3f& rate, const float& dt);
+  Eigen::Matrix3f log(double* angle = nullptr) const noexcept;
+  Eigen::Vector3f log_vee() const noexcept;
   FilterRotation inverse() const noexcept;
-  M3 R() const { return R_; }
-  FilterRotation operator*(const FilterRotation& rhs) const { return M3(R_ * rhs.R_); }
+  Eigen::Matrix3f R() const { return R_; }
+  FilterRotation operator*(const FilterRotation& rhs) const { return Eigen::Matrix3f(R_ * rhs.R_); }
 
-  M3 R_ = M3::Identity();
+  Eigen::Matrix3f R_ = Eigen::Matrix3f::Identity();
 };
 
 struct FilterPose {
   FilterPose() = default;
-  explicit FilterPose(const M4& transform);
-  FilterPose(const M3& rotation, const V3& position);
-  FilterPose(const FilterRotation& rotation, const V3& position) : FilterPose(rotation.R_, position) {}
+  explicit FilterPose(const Eigen::Matrix4f& transform);
+  FilterPose(const Eigen::Matrix3f& rotation, const Eigen::Vector3f& position);
+  FilterPose(const FilterRotation& rotation, const Eigen::Vector3f& position) : FilterPose(rotation.R_, position) {}
   FilterPose operator*(const FilterPose& rhs) const noexcept;
-  V3 operator*(const V3& point) const noexcept;
+  Eigen::Vector3f operator*(const Eigen::Vector3f& point) const noexcept;
 
-  M4 T_ = M4::Identity();
-  M3 R_ = M3::Identity();
-  V3 t_ = V3::Zero();
+  Eigen::Matrix4f T_ = Eigen::Matrix4f::Identity();
+  Eigen::Matrix3f R_ = Eigen::Matrix3f::Identity();
+  Eigen::Vector3f t_ = Eigen::Vector3f::Zero();
 };
 
 struct SysState {
   SysState() = default;
 
-  explicit SysState(double time, const FilterRotation& R = FilterRotation(), const V3& t = V3::Zero(), const V3& v = V3::Zero(),
-                    const V3& bg = V3::Zero(), const V3& ba = V3::Zero())
+  explicit SysState(double time, const FilterRotation& R = FilterRotation(), const Eigen::Vector3f& t = Eigen::Vector3f::Zero(),
+                    const Eigen::Vector3f& v = Eigen::Vector3f::Zero(), const Eigen::Vector3f& bg = Eigen::Vector3f::Zero(),
+                    const Eigen::Vector3f& ba = Eigen::Vector3f::Zero())
       : timestamp(time), R(R), p(t), v(v), bg(bg), ba(ba) {}
 
   double timestamp = 0;
   FilterRotation R;
-  V3 p = V3::Zero();
-  V3 v = V3::Zero();
-  V3 bg = V3::Zero();
-  V3 ba = V3::Zero();
+  Eigen::Vector3f p = Eigen::Vector3f::Zero();
+  Eigen::Vector3f v = Eigen::Vector3f::Zero();
+  Eigen::Vector3f bg = Eigen::Vector3f::Zero();
+  Eigen::Vector3f ba = Eigen::Vector3f::Zero();
 };
 
 struct NavState {
   NavState() = default;
-  explicit NavState(double time, const FilterRotation& R = FilterRotation(), const V3& t = V3::Zero(), const V3& v = V3::Zero())
+  explicit NavState(double time, const FilterRotation& R = FilterRotation(), const Eigen::Vector3f& t = Eigen::Vector3f::Zero(),
+                    const Eigen::Vector3f& v = Eigen::Vector3f::Zero())
       : timestamp(time), R(R), p(t), v(v) {}
 
   double timestamp = 0;
   FilterRotation R;
-  V3 p = V3::Zero();
-  V3 v = V3::Zero();
+  Eigen::Vector3f p = Eigen::Vector3f::Zero();
+  Eigen::Vector3f v = Eigen::Vector3f::Zero();
 };
 
 struct DynamicState {
   DynamicState() = default;
-  explicit DynamicState(double __time, const M3& __R, const V3& __p, const V3& __v, const V3& __w, const V3& __a)
+  explicit DynamicState(double __time, const Eigen::Matrix3f& __R, const Eigen::Vector3f& __p, const Eigen::Vector3f& __v,
+                        const Eigen::Vector3f& __w, const Eigen::Vector3f& __a)
       : time(__time), R(__R), p(__p), v(__v), w(__w), a(__a) {}
 
   double time = 0;
-  M3 R = M3::Identity();
-  V3 p = V3::Zero();
-  V3 v = V3::Zero();
-  V3 w = V3::Zero();
-  V3 a = V3::Zero();
+  Eigen::Matrix3f R = Eigen::Matrix3f::Identity();
+  Eigen::Vector3f p = Eigen::Vector3f::Zero();
+  Eigen::Vector3f v = Eigen::Vector3f::Zero();
+  Eigen::Vector3f w = Eigen::Vector3f::Zero();
+  Eigen::Vector3f a = Eigen::Vector3f::Zero();
 };
 
 struct FilterImuSample {
   double secs = 0.0;
-  V3 acc = V3::Zero();
-  V3 gyr = V3::Zero();
+  Eigen::Vector3f acc = Eigen::Vector3f::Zero();
+  Eigen::Vector3f gyr = Eigen::Vector3f::Zero();
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 };
 
 class iEskf {
  public:
   using Ptr = std::shared_ptr<iEskf>;
-  using STATE = Eigen::Matrix<scalar, 18, 1>;      // Flatten: R p v bg ba g.
-  using STATE_DOF = Eigen::Matrix<scalar, 17, 1>;  // Flatten: R p v bg ba g_2.
-  using NOISE = Eigen::Matrix<scalar, 12, 12>;
-  using COV = Eigen::Matrix<scalar, 18, 18>;
-  using F_X = Eigen::Matrix<scalar, 18, 18>;
-  using F_W = Eigen::Matrix<scalar, 18, 12>;
 
   struct Options {
     Options() {}
@@ -124,18 +109,23 @@ class iEskf {
 
   iEskf(Options option = Options()) : options_(option) { BuildNoise(option); }
 
-  iEskf(Options options, const V3& init_bg, const V3& init_ba, const V3& gravity = V3(0, 0, -9.8)) : options_(options) {
+  iEskf(Options options, const Eigen::Vector3f& init_bg, const Eigen::Vector3f& init_ba,
+        const Eigen::Vector3f& gravity = Eigen::Vector3f(0, 0, -9.8))
+      : options_(options) {
     BuildNoise(options);
     bg_ = init_bg;
     ba_ = init_ba;
     g_ = gravity;
   }
 
-  void SetInitialConditions(Options options, const V3& init_bg, const V3& init_ba, const float imu_scale = 1.0, const V3& gravity = V3(0, 0, -9.8));
+  void SetInitialConditions(Options options, const Eigen::Vector3f& init_bg, const Eigen::Vector3f& init_ba, const float imu_scale = 1.0,
+                            const Eigen::Vector3f& gravity = Eigen::Vector3f(0, 0, -9.8));
 
   bool Predict(const FilterImuSample& imu);
 
-  using ObsFunc = std::function<void(const KFState& kf_state, Mat_66<scalar>& HT_Vinv_H, Vec_6<scalar>& HT_Vinv_r)>;
+  // Pose observation in information form. HT_Vinv_H is H^T V^{-1} H and HT_Vinv_r is H^T V^{-1} r.
+  // The six columns are body rotation, then world position: the leading block of the error state.
+  using ObsFunc = std::function<void(const KFState& kf_state, Eigen::Matrix<float, 6, 6>& HT_Vinv_H, Eigen::Matrix<float, 6, 1>& HT_Vinv_r)>;
   bool UpdateObserve(ObsFunc obs);
 
   double GetTime() const { return current_time_; }
@@ -148,7 +138,8 @@ class iEskf {
 
   KFState GetKFState() const { return KFState{need_converge_, GetSE3()}; }
 
-  COV GetCov() const { return P_; }
+  // Error-state covariance. Order matches dx_.
+  Eigen::Matrix<float, 18, 18> GetCov() const { return P_; }
 
   FilterPose GetSE3() const { return FilterPose(R_, p_); }
 
@@ -157,9 +148,9 @@ class iEskf {
 
   void SetX(const SysState& x);
 
-  void SetCov(const COV& cov) { P_ = cov; }
+  void SetCov(const Eigen::Matrix<float, 18, 18>& cov) { P_ = cov; }
 
-  V3 GetGravity() const { return g_; }
+  Eigen::Vector3f GetGravity() const { return g_; }
 
   bool init_ = false;
   void StartTracking(const FilterImuSample& boundary);
@@ -180,28 +171,32 @@ class iEskf {
 
   // nominal state
   FilterRotation R_;
-  V3 p_ = V3::Zero();
-  V3 v_ = V3::Zero();
-  V3 bg_ = V3::Zero();
-  V3 ba_ = V3::Zero();
+  Eigen::Vector3f p_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f v_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f bg_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f ba_ = Eigen::Vector3f::Zero();
   double gravity_magnitude_ = 9.8;
-  V3 g_{0, 0, -(scalar)gravity_magnitude_};
-  V3 global_acc_ = V3::Zero();
-  V3 body_omega_ = V3::Zero();
+  Eigen::Vector3f g_{0, 0, -(float)gravity_magnitude_};
+  Eigen::Vector3f global_acc_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f body_omega_ = Eigen::Vector3f::Zero();
 
-  STATE dx_ = STATE::Zero();
+  // Error tangent: body rotation, world position, world velocity, gyro bias, accelerometer bias, gravity.
+  // Gravity is renormalized to a fixed magnitude, so only its direction is free.
+  Eigen::Matrix<float, 18, 1> dx_ = Eigen::Matrix<float, 18, 1>::Zero();
 
-  COV P_ = COV::Identity();
+  // Covariance of dx_, in the same order.
+  Eigen::Matrix<float, 18, 18> P_ = Eigen::Matrix<float, 18, 18>::Identity();
 
-  NOISE Q_ = NOISE::Zero();
+  // IMU process noise: gyro, accelerometer, gyro-bias random walk, accelerometer-bias random walk.
+  Eigen::Matrix<float, 12, 12> Q_ = Eigen::Matrix<float, 12, 12>::Zero();
 
   Options options_;
 
   double forward_time_ = -1;
   FilterImuSample forward_last_imu_;
   FilterRotation fw_R_;
-  V3 fw_p_ = V3::Zero();
-  V3 fw_v_ = V3::Zero();
+  Eigen::Vector3f fw_p_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f fw_v_ = Eigen::Vector3f::Zero();
 };
 
 }  // namespace sapphire

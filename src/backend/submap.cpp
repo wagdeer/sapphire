@@ -74,19 +74,21 @@ Geometry pack(const std::deque<InertialFrame>& frames, const std::vector<Isometr
     }
   }
   map->reserve(voxels.size() / 4);
-  Mat_66<double> information = Mat_66<double>::Zero();
+  // Pose information of planes seen from more than one frame.
+  Eigen::Matrix<double, 6, 6> information = Eigen::Matrix<double, 6, 6>::Zero();
   for (const auto& [key, stats] : voxels) {
     if (stats.frames < 2) continue;
     if (const auto voxel = stats.fit()) {
       map->insert(key, *voxel);
       const auto normal = voxel->plane.normal.cast<double>();
       const auto position = voxel->plane.center.cast<double>();
-      Mat_61<double> j;
+      // se(3) Jacobian of one plane: rotation (p x n) / 10, then translation n.
+      Eigen::Matrix<double, 6, 1> j;
       j << position.cross(normal) / 10., normal;
       information.noalias() += j * j.transpose();
     }
   }
-  const Eigen::SelfAdjointEigenSolver<Mat_66<double>> eig(information, Eigen::EigenvaluesOnly);
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 6, 6>> eig(information, Eigen::EigenvaluesOnly);
   const double score = eig.info() == Eigen::Success && eig.eigenvalues()[5] > 0. ? eig.eigenvalues()[0] / eig.eigenvalues()[5] : 0.;
   return {std::move(map), score};
 }
@@ -115,7 +117,8 @@ struct MatchCloud {
 
 struct PlaneFit {
   Isometry3d pose = Isometry3d::Identity();
-  Mat_66<double> info = Mat_66<double>::Zero();
+  // Information of the plane alignment on se(3): rotation, then translation.
+  Eigen::Matrix<double, 6, 6> info = Eigen::Matrix<double, 6, 6>::Zero();
   std::size_t inliers = 0;
   double overlap = 0.;
   double rms = 0.;
@@ -123,7 +126,8 @@ struct PlaneFit {
 };
 
 struct Equations {
-  Mat_66<double> h = Mat_66<double>::Zero();
+  // Point-to-plane Hessian on se(3): rotation, then translation.
+  Eigen::Matrix<double, 6, 6> h = Eigen::Matrix<double, 6, 6>::Zero();
   gtsam::Vector6 g = gtsam::Vector6::Zero();
   double cost = 0.;
   size_t support = 0;
@@ -172,7 +176,7 @@ PlaneFit alignPlanes(const MatchCloud& source, const MatchCloud& target, const g
   auto current = planeEquations(source, target, fromGtsam(pose), distance_sq);
   for (int iteration = 0; iteration < 10; ++iteration) {
     if (current.support < 120) break;
-    const Eigen::LDLT<Mat_66<double>> factor(current.h);
+    const Eigen::LDLT<Eigen::Matrix<double, 6, 6>> factor(current.h);
     if (factor.info() != Eigen::Success || !factor.isPositive()) break;
     const gtsam::Vector6 step = factor.solve(-current.g);
     if (!step.allFinite() || step.head<3>().norm() > .15 || step.tail<3>().norm() > .8) break;
@@ -582,7 +586,7 @@ class Submap::Impl {
       bool accepted = false;
       double shift = 0., turn = 0.;
       if (fit.converged && overlap >= .45 && fit.inliers >= 60 && fit.pose.matrix().allFinite()) {
-        const Eigen::SelfAdjointEigenSolver<Mat_66<double>> h((fit.info + fit.info.transpose()) * .5);
+        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 6, 6>> h((fit.info + fit.info.transpose()) * .5);
         const auto motion = toGtsam(fit.pose);
         const auto correction = guess.between(motion);
         shift = correction.translation().norm();
@@ -590,7 +594,8 @@ class Submap::Impl {
         if (h.info() == Eigen::Success && h.eigenvalues()[0] > 1e-6 * h.eigenvalues()[5] && shift <= 3. && turn <= .24) {
           gtsam::Vector6 sigmas;
           sigmas << .09, .09, .09, .35, .35, .35;
-          Mat_66<double> covariance = h.eigenvectors() *
+          // Loop covariance on se(3). The added floor is 0.09 rad, then 0.35 m.
+          Eigen::Matrix<double, 6, 6> covariance = h.eigenvectors() *
                                (std::max(.0025, fit.rms * fit.rms) * double(fit.inliers) / 64. * h.eigenvalues().cwiseInverse()).asDiagonal() *
                                h.eigenvectors().transpose();
           covariance.diagonal().array() += sigmas.array().square();
@@ -726,7 +731,8 @@ class Submap::Impl {
   std::vector<SealedSubmap> submaps_;
   gtsam::Key last_boundary_key_ = 0;
   Isometry3d last_boundary_pose_ = Isometry3d::Identity();
-  Mat_66<double> last_edge_cov_ = Mat_66<double>::Identity();
+  // Covariance of the odometry edge from the previous boundary. Rotation, then translation.
+  Eigen::Matrix<double, 6, 6> last_edge_cov_ = Eigen::Matrix<double, 6, 6>::Identity();
   gtsam::ISAM2 solver_;
   std::deque<std::pair<size_t, std::unique_ptr<MatchCloud>>> cache_;
   size_t cache_bytes_ = 0;

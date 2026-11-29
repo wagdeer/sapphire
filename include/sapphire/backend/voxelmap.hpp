@@ -112,7 +112,8 @@ struct BaStats {
   double cost_last = 0.;
 };
 struct BoundarySummary {
-  Mat_66<double> covariance = Mat_66<double>::Zero();
+  // Covariance of the closing pose on se(3): rotation, then translation.
+  Eigen::Matrix<double, 6, 6> covariance = Eigen::Matrix<double, 6, 6>::Zero();
   double position_sigma = 0.;
   double rotation_sigma = 0.;
   double interior_shift_m = 0.;
@@ -129,7 +130,8 @@ struct InertialFrame {
   std::vector<ImuData> imu;
 };
 
-Mat_66<double> relativeOdometryCovariance(const std::vector<Isometry3d>& poses, std::size_t first, std::size_t end);
+// Covariance of poses[end - 1] relative to poses[first], on se(3): rotation, then translation.
+Eigen::Matrix<double, 6, 6> relativeOdometryCovariance(const std::vector<Isometry3d>& poses, std::size_t first, std::size_t end);
 
 BaStats adjustInertial(const std::vector<InertialFrame>& frames, const std::vector<MappingFrame>& fixed, std::vector<Isometry3d>& poses,
                        std::vector<InertialEstimate>& nav, BoundarySummary* boundary = nullptr);

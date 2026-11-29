@@ -27,7 +27,7 @@ Isometry3d toIsometry(const FilterPose& pose) {
   return result;
 }
 
-inline bool calc_plane_coeff(const int N, const std::array<V3, 5>& points, std::array<double, 4>& abcd) {
+inline bool calc_plane_coeff(const int N, const std::array<Eigen::Vector3f, 5>& points, std::array<double, 4>& abcd) {
   Eigen::Vector3d normvec;
   if (N == 5) {
     Eigen::Matrix<double, 5, 3> A;
@@ -58,14 +58,14 @@ inline bool calc_plane_coeff(const int N, const std::array<V3, 5>& points, std::
   abcd[2] = normvec[2];
 
   for (int i = 0; i < N; ++i) {
-    const V3& p = points[i];
+    const Eigen::Vector3f& p = points[i];
     auto dist = abcd[0] * p(0) + abcd[1] * p(1) + abcd[2] * p(2) + abcd[3];
     if (std::abs(dist) > 0.1) return false;
   }
   return true;
 }
 
-inline bool compute_error(const std::array<double, 4>& abcd, const V3& point, const float length, scalar& error) {
+inline bool compute_error(const std::array<double, 4>& abcd, const Eigen::Vector3f& point, const float length, float& error) {
   error = abcd[0] * point[0] + abcd[1] * point[1] + abcd[2] * point[2] + abcd[3];
   return length > 81 * error * error;
 }
@@ -135,7 +135,7 @@ bool Registration::initializeFilter() {
   for (auto& imu : measures_.imu) {
     imu_count_++;
     mean_gyro_ += (imu.gyr - mean_gyro_) / imu_count_;
-    const V3 residual = imu.acc - mean_accel_;
+    const Eigen::Vector3f residual = imu.acc - mean_accel_;
     mean_accel_ += residual / imu_count_;
     accel_variation_ += residual.dot(imu.acc - mean_accel_);
   }
@@ -145,15 +145,15 @@ bool Registration::initializeFilter() {
     return false;
   }
 
-  V3 gravity = -mean_accel_ * gravity_ / mean_accel_.norm();
-  V3 ref_gravity(0, 0, -gravity_);
-  M3 init_rot = Quat::FromTwoVectors(gravity, ref_gravity).toRotationMatrix();
-  V3 n = init_rot.col(0);
+  Eigen::Vector3f gravity = -mean_accel_ * gravity_ / mean_accel_.norm();
+  Eigen::Vector3f ref_gravity(0, 0, -gravity_);
+  Eigen::Matrix3f init_rot = Eigen::Quaternionf::FromTwoVectors(gravity, ref_gravity).toRotationMatrix();
+  Eigen::Vector3f n = init_rot.col(0);
   double yaw = atan2(n(1), n(0));
 
-  M3 R_yaw_inv = Eigen::AngleAxis<scalar>(-yaw, V3::UnitZ()).toRotationMatrix();
+  Eigen::Matrix3f R_yaw_inv = Eigen::AngleAxis<float>(-yaw, Eigen::Vector3f::UnitZ()).toRotationMatrix();
 
-  M3 rot = R_yaw_inv * init_rot;
+  Eigen::Matrix3f rot = R_yaw_inv * init_rot;
 
   iEskf::Options options;
   options.gyro_var_ = kGyroNoise;
@@ -165,7 +165,7 @@ bool Registration::initializeFilter() {
 
   float imu_scale = gravity_ / mean_accel_.norm();
   accel_scale_ = imu_scale;
-  filter_.SetInitialConditions(options, mean_gyro_, V3::Zero(), imu_scale, ref_gravity);
+  filter_.SetInitialConditions(options, mean_gyro_, Eigen::Vector3f::Zero(), imu_scale, ref_gravity);
   auto state = filter_.GetSysState();
   state.R = FilterRotation(rot);
   state.timestamp = measures_.imu.back().secs;
@@ -184,7 +184,7 @@ bool Registration::initializeMap() {
   tbb::parallel_for(tbb::blocked_range<size_t>(0, ptsize), [&](const tbb::blocked_range<size_t>& r) {
     for (size_t idx = r.begin(); idx < r.end(); ++idx) {
       auto& point_pcl = measures_.lidar.pc->points[idx];
-      V3 point_body(point_pcl.x, point_pcl.y, point_pcl.z);
+      Eigen::Vector3f point_body(point_pcl.x, point_pcl.y, point_pcl.z);
       world_points_[idx] = transform * point_body;
     }
   });
@@ -210,11 +210,11 @@ void Registration::deskew() {
     imu_states_.emplace_back(filter_.GetDynamicState());
   }
 
-  const M3 TLI_R = lidar_to_imu_.R_;
-  const V3 TLI_t = lidar_to_imu_.t_;
+  const Eigen::Matrix3f TLI_R = lidar_to_imu_.R_;
+  const Eigen::Vector3f TLI_t = lidar_to_imu_.t_;
   const FilterPose T_end = filter_.GetSE3();
-  const M3 R_inv = T_end.R_.transpose();
-  const V3 T_end_t = T_end.t_;
+  const Eigen::Matrix3f R_inv = T_end.R_.transpose();
+  const Eigen::Vector3f T_end_t = T_end.t_;
   auto& raw_pc = measures_.lidar.pc;
 
   std::size_t ptsize = raw_pc->points.size();
@@ -222,16 +222,16 @@ void Registration::deskew() {
   deskewed_->resize(ptsize);
 
   tbb::parallel_for(tbb::blocked_range<size_t>(0, ptsize), [&](const tbb::blocked_range<size_t>& r) {
-    M3 R_h, R_t;
-    V3 p_h, v_h, acc_t, w_t;
+    Eigen::Matrix3f R_h, R_t;
+    Eigen::Vector3f p_h, v_h, acc_t, w_t;
     for (size_t idx = r.begin(); idx < r.end(); ++idx) {
       auto& pt_full = deskewed_->points[idx];
       const auto& pt = raw_pc->points[idx];
       pt_full = pt;
       const double query_time = std::max(pt.timestamp, imu_states_.front().time);
       if (query_time > imu_states_.back().time || imu_states_.size() < 2) {
-        V3 raw(pt.x, pt.y, pt.z);
-        V3 eigen_point = TLI_R * raw + TLI_t;
+        Eigen::Vector3f raw(pt.x, pt.y, pt.z);
+        Eigen::Vector3f eigen_point = TLI_R * raw + TLI_t;
         pt_full.x = eigen_point[0];
         pt_full.y = eigen_point[1];
         pt_full.z = eigen_point[2];
@@ -255,11 +255,11 @@ void Registration::deskew() {
       v_h = match_iter->v;
       acc_t = match_iter_n->a;
       w_t = match_iter_n->w;
-      M3 R_i = Quat(R_h).slerp(s, Quat(R_t)).toRotationMatrix();
-      V3 p_i = p_h + v_h * tau + 0.5 * acc_t * tau * tau;
-      V3 t_ei = p_i - T_end_t;
-      V3 raw(pt.x, pt.y, pt.z);
-      V3 eigen_point = R_inv * (R_i * (TLI_R * raw + TLI_t) + t_ei);
+      Eigen::Matrix3f R_i = Eigen::Quaternionf(R_h).slerp(s, Eigen::Quaternionf(R_t)).toRotationMatrix();
+      Eigen::Vector3f p_i = p_h + v_h * tau + 0.5 * acc_t * tau * tau;
+      Eigen::Vector3f t_ei = p_i - T_end_t;
+      Eigen::Vector3f raw(pt.x, pt.y, pt.z);
+      Eigen::Vector3f eigen_point = R_inv * (R_i * (TLI_R * raw + TLI_t) + t_ei);
       pt_full.x = eigen_point[0];
       pt_full.y = eigen_point[1];
       pt_full.z = eigen_point[2];
@@ -268,10 +268,11 @@ void Registration::deskew() {
 }
 
 struct ThreadACC {
-  Mat_66<double> HTVH = Mat_66<double>::Zero();
-  Vec_6<double> HTVr = Vec_6<double>::Zero();
+  // Partial pose information and residual from one thread: body rotation, then world position.
+  Eigen::Matrix<double, 6, 6> HTVH = Eigen::Matrix<double, 6, 6>::Zero();
+  Eigen::Matrix<double, 6, 1> HTVr = Eigen::Matrix<double, 6, 1>::Zero();
   size_t matched = 0;
-  ThreadACC() : HTVH(Mat_66<double>::Zero()), HTVr(Vec_6<double>::Zero()) {}
+  ThreadACC() : HTVH(Eigen::Matrix<double, 6, 6>::Zero()), HTVr(Eigen::Matrix<double, 6, 1>::Zero()) {}
 };
 
 void Registration::observe() {
@@ -292,7 +293,7 @@ void Registration::observe() {
 
   for (size_t i = 0; i < ptsize; ++i) {
     const auto& point_body_pcl = sampled_->points[i];
-    scan_points_[i] = V3(point_body_pcl.x, point_body_pcl.y, point_body_pcl.z);
+    scan_points_[i] = Eigen::Vector3f(point_body_pcl.x, point_body_pcl.y, point_body_pcl.z);
     lengths[i] = scan_points_[i].norm();
   }
 
@@ -306,10 +307,10 @@ void Registration::observe() {
   const auto* plane_map = archive ? archive : local;
   const Eigen::Isometry3f target_from_odom = archive ? target_from_odom_ : Eigen::Isometry3f::Identity();
   std::vector<const VoxelPlane*> targets(plane_map ? ptsize : 0, nullptr);
-  filter_.UpdateObserve([&, this](const iEskf::KFState& kf_state, Mat_66<scalar>& HTVH, Vec_6<scalar>& HTVr) {
+  filter_.UpdateObserve([&, this](const iEskf::KFState& kf_state, Eigen::Matrix<float, 6, 6>& HTVH, Eigen::Matrix<float, 6, 1>& HTVr) {
     const FilterPose pose = kf_state.pose;
     const bool need_converge = kf_state.need_converge;
-    const M3d R_transpose = (pose.R_.transpose()).cast<double>();
+    const Eigen::Matrix3d R_transpose = (pose.R_.transpose()).cast<double>();
 
     tbb::enumerable_thread_specific<ThreadACC> tls_acc;
 
@@ -318,10 +319,10 @@ void Registration::observe() {
       auto& local_acc = tls_acc.local();
       for (size_t r_s = r.begin(); r_s < r.end(); ++r_s) {
         int idx = match_indices_[r_s];
-        V3& point_body = scan_points_[idx];
-        V3 point_world = pose * point_body;
+        Eigen::Vector3f& point_body = scan_points_[idx];
+        Eigen::Vector3f point_world = pose * point_body;
 
-        V3 point_target = point_world;
+        Eigen::Vector3f point_target = point_world;
         if (plane_map) point_target = target_from_odom * point_world;
         if (!need_converge || iter_num == 0) {
           const VoxelPlane* target = nullptr;
@@ -331,7 +332,7 @@ void Registration::observe() {
           }
           if (target) {
             auto& abcd = planes_[idx];
-            const V3 normal = target_from_odom.linear().transpose() * target->normal;
+            const Eigen::Vector3f normal = target_from_odom.linear().transpose() * target->normal;
             abcd = {normal.x(), normal.y(), normal.z(), target->normal.dot(target_from_odom.translation() - target->center)};
             effect_knn_mask[idx] = true;
             effect_mask[idx] = true;
@@ -351,16 +352,17 @@ void Registration::observe() {
         if (!effect_mask[idx]) continue;
 
         auto& abcd = planes_[idx];
-        scalar error;
+        float error;
         const auto* target = plane_map ? targets[idx] : nullptr;
         effect_mask[idx] = (!target || supported(*target, point_target)) && compute_error(abcd, point_world, lengths[idx], error);
         if (!effect_mask[idx]) continue;
 
         {
-          V3d normvec(abcd[0], abcd[1], abcd[2]);
-          V3d nb = R_transpose * normvec;
-          V3d point_body_d = point_body.cast<double>();
-          Vec_6<double> J;
+          Eigen::Vector3d normvec(abcd[0], abcd[1], abcd[2]);
+          Eigen::Vector3d nb = R_transpose * normvec;
+          Eigen::Vector3d point_body_d = point_body.cast<double>();
+          // Point-to-plane Jacobian: rotation is p_body x n_body, translation is the world normal.
+          Eigen::Matrix<double, 6, 1> J;
           J.head<3>() = point_body_d.cross(nb);
           J.tail<3>() = normvec;
 
@@ -372,16 +374,16 @@ void Registration::observe() {
       }
     });
 
-    Mat_66<double> sum_HTVH = Mat_66<double>::Zero();
-    Vec_6<double> sum_HTVr = Vec_6<double>::Zero();
+    Eigen::Matrix<double, 6, 6> sum_HTVH = Eigen::Matrix<double, 6, 6>::Zero();
+    Eigen::Matrix<double, 6, 1> sum_HTVr = Eigen::Matrix<double, 6, 1>::Zero();
     matches_ = 0;
     for (const auto& local_acc : tls_acc) {
       matches_ += local_acc.matched;
       sum_HTVH += local_acc.HTVH;
       sum_HTVr += local_acc.HTVr;
     }
-    HTVH = sum_HTVH.cast<scalar>();
-    HTVr = sum_HTVr.cast<scalar>();
+    HTVH = sum_HTVH.cast<float>();
+    HTVr = sum_HTVr.cast<float>();
 
     if (need_converge) return;
 
@@ -428,14 +430,16 @@ constexpr double rotation_scale = 10.;
 constexpr double max_refinement = .80;
 
 struct Fit {
-  Mat_66<double> hessian = Mat_66<double>::Zero();
-  Mat_61<double> gradient = Mat_61<double>::Zero();
+  // Point-to-plane normal equations on se(3): rotation, then translation.
+  Eigen::Matrix<double, 6, 6> hessian = Eigen::Matrix<double, 6, 6>::Zero();
+  Eigen::Matrix<double, 6, 1> gradient = Eigen::Matrix<double, 6, 1>::Zero();
   std::size_t samples = 0, matches = 0;
   double cost = 0., inlier_cost = 0.;
   bool coverage() const { return matches >= std::max<std::size_t>(32, samples / 6); }
 };
 
-Fit score(const GaussianVoxelMap& map, const Pose& pose, const VV3& scan, bool held_out, bool coarse = false) {
+Fit score(const GaussianVoxelMap& map, const Pose& pose, const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan,
+          bool held_out, bool coarse = false) {
   Fit fit;
   const auto count = std::min(scan.size(), verification_points);
   constexpr double missing_cost = .18 * .18;
@@ -455,7 +459,8 @@ Fit score(const GaussianVoxelMap& map, const Pose& pose, const VV3& scan, bool h
     ++fit.matches;
     if (!held_out) {
       const double weight = .06 / std::max(.06, std::abs(residual));
-      Mat_61<double> jacobian;
+      // Rotation is scaled so a radian sits next to a meter. Translation is the plane normal.
+      Eigen::Matrix<double, 6, 1> jacobian;
       jacobian.head<3>() = point.cross(pose.linear().transpose() * normal) / rotation_scale;
       jacobian.tail<3>() = normal;
       fit.hessian.noalias() += weight * jacobian * jacobian.transpose();
@@ -472,14 +477,15 @@ struct RevisitFit {
   double before = 0., after = 0.;
 };
 
-RevisitFit refine(const GaussianVoxelMap& map, const Pose& predicted, const VV3& scan) {
+RevisitFit refine(const GaussianVoxelMap& map, const Pose& predicted,
+                  const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan) {
   Pose pose = predicted;
   for (int i = 0; i < 5; ++i) {
     const auto score_at_pose = score(map, pose, scan, false, i < 2);
     if (!score_at_pose.coverage()) return {pose, i < 2 ? "coarse_coverage" : "coverage", score_at_pose.matches};
-    const Eigen::SelfAdjointEigenSolver<Mat_66<double>> eigen(score_at_pose.hessian, Eigen::EigenvaluesOnly);
+    const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 6, 6>> eigen(score_at_pose.hessian, Eigen::EigenvaluesOnly);
     if (eigen.info() != Eigen::Success || eigen.eigenvalues()[0] <= .001 * eigen.eigenvalues()[5]) return {pose, "degenerate"};
-    const Mat_61<double> delta = score_at_pose.hessian.ldlt().solve(-score_at_pose.gradient);
+    const Eigen::Matrix<double, 6, 1> delta = score_at_pose.hessian.ldlt().solve(-score_at_pose.gradient);
     if (!delta.allFinite() || delta.tail<3>().norm() > .30 || delta.head<3>().norm() > .60) return {pose, "refinement"};
     pose.translation() += delta.tail<3>();
     const auto rotation = (delta.head<3>() / rotation_scale).eval();
@@ -502,7 +508,8 @@ RevisitFit refine(const GaussianVoxelMap& map, const Pose& predicted, const VV3&
 
 void Registration::rememberKeyframe(double stamp, const Isometry3d& pose) { keyframes_.push_back({stamp, pose, std::nullopt}); }
 
-const GaussianVoxelMap* Registration::updateRevisit(double stamp, const Isometry3d& odom, const VV3& scan) {
+const GaussianVoxelMap* Registration::updateRevisit(double stamp, const Isometry3d& odom,
+                                                     const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan) {
   while (!keyframes_.empty() && keyframes_.front().stamp < stamp - max_delay) keyframes_.pop_front();
   if (!keyframes_.empty() && !keyframes_.back().next_scan && !scan.empty()) {
     // The first later scan is outside the sealed submap. Retain the same

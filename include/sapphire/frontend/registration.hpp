@@ -41,7 +41,7 @@ class Registration {
   struct VerificationScan {
     double stamp;
     Isometry3d prediction;
-    VV3 points;
+    std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>> points;
   };
 
   struct Keyframe {
@@ -50,7 +50,8 @@ class Registration {
     std::optional<VerificationScan> next_scan;
   };
 
-  const GaussianVoxelMap* updateRevisit(double stamp, const Isometry3d& odom, const VV3& scan);
+  const GaussianVoxelMap* updateRevisit(double stamp, const Isometry3d& odom,
+                                         const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan);
   void verifyRevisit(const RevisitTarget& target, double stamp, const Keyframe& anchor);
 
   RevisitExchange& exchange_;
@@ -86,22 +87,22 @@ class Registration {
   using State = bool (Registration::*)();
   State state_ = &Registration::initializeFilter;
   iEskf filter_;
-  LocalMap<V3, scalar> map_;
+  LocalMap<Eigen::Vector3f, float> map_;
   VoxelSampler sampler_;
   FilterPose lidar_to_imu_;
   MeasureGroup measures_;
   double gravity_;
   int imu_count_ = 0;
   double accel_variation_ = 0.;
-  V3 mean_gyro_ = V3::Zero();
-  V3 mean_accel_ = V3::Zero();
+  Eigen::Vector3f mean_gyro_ = Eigen::Vector3f::Zero();
+  Eigen::Vector3f mean_accel_ = Eigen::Vector3f::Zero();
   float accel_scale_ = 1.f;
   FilterPose initial_pose_;
   int initial_scans_ = 0;
   PointCloudPtr deskewed_ = std::make_shared<PointCloud>();
   PointCloudPtr sampled_ = std::make_shared<PointCloud>();
   std::vector<DynamicState> imu_states_;
-  VV3 world_points_, scan_points_;
+  std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>> world_points_, scan_points_;
   std::vector<std::array<double, 4>> planes_;
   std::vector<int> match_indices_;
   std::vector<float> point_ranges_;

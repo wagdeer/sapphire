@@ -3,24 +3,24 @@
 
 namespace sapphire {
 
-M3 FilterRotation::hat(const V3 &v) {
-  M3 m;
+Eigen::Matrix3f FilterRotation::hat(const Eigen::Vector3f &v) {
+  Eigen::Matrix3f m;
   m << 0.0, -v[2], v[1], v[2], 0.0, -v[0], -v[1], v[0], 0.0;
   return m;
 }
 
-V3 FilterRotation::vee(const M3 &w_hat) {
-  V3 w;
+Eigen::Vector3f FilterRotation::vee(const Eigen::Matrix3f &w_hat) {
+  Eigen::Vector3f w;
   w << -w_hat(1, 2), w_hat(0, 2), -w_hat(0, 1);
   return w;
 }
 
-FilterRotation FilterRotation::Exp(const V3 &ang) {
-  scalar norm = ang.norm();
-  M3 I = M3::Identity();
+FilterRotation FilterRotation::Exp(const Eigen::Vector3f &ang) {
+  float norm = ang.norm();
+  Eigen::Matrix3f I = Eigen::Matrix3f::Identity();
   if (norm > 1e-10) {
-    V3 r_ang = ang / norm;
-    M3 K;
+    Eigen::Vector3f r_ang = ang / norm;
+    Eigen::Matrix3f K;
     K = hat(r_ang);
     return FilterRotation(I + std::sin(norm) * K + (1.0 - std::cos(norm)) * K * K);
   } else {
@@ -28,21 +28,21 @@ FilterRotation FilterRotation::Exp(const V3 &ang) {
   }
 }
 
-FilterRotation FilterRotation::Exp(const V3 &ang_vel, const scalar &dt) {
-  scalar ang_vel_norm = ang_vel.norm();
-  M3 I = M3::Identity();
+FilterRotation FilterRotation::Exp(const Eigen::Vector3f &ang_vel, const float &dt) {
+  float ang_vel_norm = ang_vel.norm();
+  Eigen::Matrix3f I = Eigen::Matrix3f::Identity();
   if (ang_vel_norm > 1e-12) {
-    V3 r_axis = ang_vel / ang_vel_norm;
-    M3 K;
+    Eigen::Vector3f r_axis = ang_vel / ang_vel_norm;
+    Eigen::Matrix3f K;
     K = hat(r_axis);
-    scalar r_ang = ang_vel_norm * dt;
+    float r_ang = ang_vel_norm * dt;
     return FilterRotation(I + std::sin(r_ang) * K + (1.0 - std::cos(r_ang)) * K * K);
   } else {
     return FilterRotation(I);
   }
 }
 
-M3 FilterRotation::log(double *ro) const noexcept {
+Eigen::Matrix3f FilterRotation::log(double *ro) const noexcept {
   const Eigen::Matrix3d R_double = R_.cast<double>();
 
   Eigen::Quaterniond q(R_double);
@@ -72,22 +72,22 @@ M3 FilterRotation::log(double *ro) const noexcept {
     *ro = theta;
   }
 
-  return FilterRotation::hat(rotation_vector.cast<scalar>());
+  return FilterRotation::hat(rotation_vector.cast<float>());
 }
 
-V3 FilterRotation::log_vee() const noexcept {
-  M3 w_hat = this->log();
+Eigen::Vector3f FilterRotation::log_vee() const noexcept {
+  Eigen::Matrix3f w_hat = this->log();
   return vee(w_hat);
 }
 
 FilterRotation FilterRotation::inverse(void) const noexcept { return FilterRotation(R_.transpose()); }
 
-FilterPose::FilterPose(const M4 &T) : T_(T) {
+FilterPose::FilterPose(const Eigen::Matrix4f &T) : T_(T) {
   R_ = T_.topLeftCorner<3, 3>();
   t_ = T_.topRightCorner<3, 1>();
 }
 
-FilterPose::FilterPose(const M3 &R, const V3 &t) : T_(M4::Identity()) {
+FilterPose::FilterPose(const Eigen::Matrix3f &R, const Eigen::Vector3f &t) : T_(Eigen::Matrix4f::Identity()) {
   T_.block<3, 3>(0, 0) = R;
   T_.block<3, 1>(0, 3) = t;
   R_ = R;
@@ -95,32 +95,32 @@ FilterPose::FilterPose(const M3 &R, const V3 &t) : T_(M4::Identity()) {
 }
 
 FilterPose FilterPose::operator*(const FilterPose &rhs) const noexcept {
-  M4 res = T_ * rhs.T_;
+  Eigen::Matrix4f res = T_ * rhs.T_;
   return FilterPose(res);
 }
 
-V3 FilterPose::operator*(const V3 &point) const noexcept { return R_ * point + t_; }
+Eigen::Vector3f FilterPose::operator*(const Eigen::Vector3f &point) const noexcept { return R_ * point + t_; }
 
 /// [1] SEfB: P195：（7.37a） P203: (7.76a) (7.77a)  P220: Table 7-2
 /// [2] VSLAM14: P71: (4.26)  P73: (4.32)
 /// [1] = [2] <===> [3]
 
-static inline M3d RightJacobianSO3(const V3& ang_vel, const scalar& dt) {
-  const V3d w = ang_vel.template cast<double>();
+static inline Eigen::Matrix3d RightJacobianSO3(const Eigen::Vector3f& ang_vel, const float& dt) {
+  const Eigen::Vector3d w = ang_vel.template cast<double>();
   const double dt_d = static_cast<double>(dt);
-  M3d Jr = M3d::Identity();
+  Eigen::Matrix3d Jr = Eigen::Matrix3d::Identity();
   if (!w.allFinite() || !std::isfinite(dt_d)) {
     return Jr;
   }
-  const V3d phi = w * dt_d;
+  const Eigen::Vector3d phi = w * dt_d;
   const double theta = phi.norm();
   if (!std::isfinite(theta)) {
     return Jr;
   }
-  M3d K;
+  Eigen::Matrix3d K;
   K << 0.0, -phi.z(), phi.y(), phi.z(), 0.0, -phi.x(), -phi.y(), phi.x(), 0.0;
 
-  const M3d K2 = K * K;
+  const Eigen::Matrix3d K2 = K * K;
   double A, B;
   // J_r(phi) = I - A * phi^ + B * phi^2
   // A = (1 - cos(theta)) / theta^2
@@ -136,11 +136,12 @@ static inline M3d RightJacobianSO3(const V3& ang_vel, const scalar& dt) {
     A = (1.0 - std::cos(theta)) / theta2;
     B = (theta - std::sin(theta)) / theta3;
   }
-  Jr = M3d::Identity() - A * K + B * K2;
+  Jr = Eigen::Matrix3d::Identity() - A * K + B * K2;
   return Jr;
 }
 
-void iEskf::SetInitialConditions(Options options, const V3& init_bg, const V3& init_ba, const float imu_scale, const V3& gravity) {
+void iEskf::SetInitialConditions(Options options, const Eigen::Vector3f& init_bg, const Eigen::Vector3f& init_ba, const float imu_scale,
+                                 const Eigen::Vector3f& gravity) {
   BuildNoise(options);
   options_ = options;
   bg_ = init_bg;
@@ -149,8 +150,8 @@ void iEskf::SetInitialConditions(Options options, const V3& init_bg, const V3& i
   gravity_magnitude_ = std::abs(double(gravity.z()));
   imu_scale_ = imu_scale;
 
-  P_ = 1e-4 * M18::Identity();
-  P_.template block<3, 3>(0, 0) = 0.1 * M_PI / 180.0 * M3::Identity();  // r
+  P_ = 1e-4 * Eigen::Matrix<float, 18, 18>::Identity();
+  P_.template block<3, 3>(0, 0) = 0.1 * M_PI / 180.0 * Eigen::Matrix3f::Identity();  // r
 }
 
 void iEskf::SetX(const SysState& x) {
@@ -226,13 +227,13 @@ bool iEskf::PredictTip(const FilterImuSample& imu, DynamicState& state_imu) {
     return false;
   }
 
-  V3 acc = 0.5 * (imu.acc + forward_last_imu_.acc);
+  Eigen::Vector3f acc = 0.5 * (imu.acc + forward_last_imu_.acc);
   acc = imu_scale_ * acc;
   acc = acc - ba_;
 
-  V3 gyr = 0.5 * (imu.gyr + forward_last_imu_.gyr) - bg_;
-  V3 new_p = fw_p_ + fw_v_ * dt + 0.5 * (fw_R_.R() * acc) * dt * dt + 0.5 * g_ * dt * dt;
-  V3 new_v = fw_v_ + fw_R_.R() * acc * dt + g_ * dt;
+  Eigen::Vector3f gyr = 0.5 * (imu.gyr + forward_last_imu_.gyr) - bg_;
+  Eigen::Vector3f new_p = fw_p_ + fw_v_ * dt + 0.5 * (fw_R_.R() * acc) * dt * dt + 0.5 * g_ * dt * dt;
+  Eigen::Vector3f new_v = fw_v_ + fw_R_.R() * acc * dt + g_ * dt;
   FilterRotation new_R = fw_R_ * FilterRotation::Exp(gyr, dt);
 
   fw_R_ = new_R;
@@ -276,28 +277,30 @@ bool iEskf::Predict(const FilterImuSample& imu) {
     dt = imu.secs - last_imu_time_;
   }
 
-  V3 acc = 0.5 * (imu.acc + last_imu_.acc);
+  Eigen::Vector3f acc = 0.5 * (imu.acc + last_imu_.acc);
   acc = imu_scale_ * acc;
   acc = acc - ba_;
   body_omega_ = 0.5 * (imu.gyr + last_imu_.gyr) - bg_;
-  M3 Jr_dt = (dt * RightJacobianSO3(body_omega_, dt)).cast<scalar>();  // J_l(-phi) = J_r(phi)
+  Eigen::Matrix3f Jr_dt = (dt * RightJacobianSO3(body_omega_, dt)).cast<float>();  // J_l(-phi) = J_r(phi)
 
-  M3 R_m3 = R_.R_;
-  M3 R_dt = R_m3 * dt;
+  Eigen::Matrix3f R_m3 = R_.R_;
+  Eigen::Matrix3f R_dt = R_m3 * dt;
 
-  F_X f_x = F_X::Identity();
+  // Error-state transition. Rows and columns follow dx_.
+  Eigen::Matrix<float, 18, 18> f_x = Eigen::Matrix<float, 18, 18>::Identity();
   f_x.template block<3, 3>(0, 0) = FilterRotation::Exp(-body_omega_, dt).R_;
   f_x.template block<3, 3>(0, 9) = -Jr_dt;
-  f_x.template block<3, 3>(3, 6) = M3::Identity() * dt;
+  f_x.template block<3, 3>(3, 6) = Eigen::Matrix3f::Identity() * dt;
   f_x.template block<3, 3>(6, 0) = -R_m3 * FilterRotation::hat(acc) * dt;
   f_x.template block<3, 3>(6, 12) = -R_dt;
-  f_x.template block<3, 3>(6, 15) = M3::Identity() * dt;
+  f_x.template block<3, 3>(6, 15) = Eigen::Matrix3f::Identity() * dt;
 
-  F_W f_w = F_W::Zero();
+  // Noise Jacobian. Columns follow Q_: gyro, accelerometer, gyro-bias walk, accelerometer-bias walk.
+  Eigen::Matrix<float, 18, 12> f_w = Eigen::Matrix<float, 18, 12>::Zero();
   f_w.template block<3, 3>(0, 0) = -Jr_dt;
   f_w.template block<3, 3>(6, 3) = -R_dt;                 // v -> na
-  f_w.template block<3, 3>(9, 6) = M3::Identity() * dt;   // ba
-  f_w.template block<3, 3>(12, 9) = M3::Identity() * dt;  // bg
+  f_w.template block<3, 3>(9, 6) = Eigen::Matrix3f::Identity() * dt;   // ba
+  f_w.template block<3, 3>(12, 9) = Eigen::Matrix3f::Identity() * dt;  // bg
 
   P_ = f_x * P_ * f_x.transpose() + f_w * Q_ * f_w.transpose();
 
@@ -315,20 +318,21 @@ const int STATE_DIM = 18;
 bool iEskf::UpdateObserve(iEskf::ObsFunc obs) {
   // propagated state
   FilterRotation R_pred = R_;
-  V3 p_pred = p_;
-  V3 v_pred = v_;
-  V3 bg_pred = bg_;
-  V3 ba_pred = ba_;
-  V3 g_pred = g_;
+  Eigen::Vector3f p_pred = p_;
+  Eigen::Vector3f v_pred = v_;
+  Eigen::Vector3f bg_pred = bg_;
+  Eigen::Vector3f ba_pred = ba_;
+  Eigen::Vector3f g_pred = g_;
 
-  M18 P_pred = P_;
+  Eigen::Matrix<float, 18, 18> P_pred = P_;
 
-  Mat_66<scalar> HTVH;
-  Vec_6<scalar> HTVr;
+  // Pose-block information H^T V^{-1} H and residual H^T V^{-1} r. Rotation, then position.
+  Eigen::Matrix<float, 6, 6> HTVH;
+  Eigen::Matrix<float, 6, 1> HTVr;
 
-  M18 Pk = M18::Zero();
-  M18 Qk = M18::Zero();
-  M18 K_x = M18::Zero();
+  Eigen::Matrix<float, 18, 18> Pk = Eigen::Matrix<float, 18, 18>::Zero();
+  Eigen::Matrix<float, 18, 18> Qk = Eigen::Matrix<float, 18, 18>::Zero();
+  Eigen::Matrix<float, 18, 18> K_x = Eigen::Matrix<float, 18, 18>::Zero();
 
   need_converge_ = false;
 
@@ -339,7 +343,7 @@ bool iEskf::UpdateObserve(iEskf::ObsFunc obs) {
 
     obs(GetKFState(), HTVH, HTVr);
 
-    V18 dx_prior = V18::Zero();
+    Eigen::Matrix<float, 18, 1> dx_prior = Eigen::Matrix<float, 18, 1>::Zero();
     dx_prior.template block<3, 1>(0, 0) = (R_pred.inverse() * R_).log_vee();
     dx_prior.template block<3, 1>(3, 0) = p_ - p_pred;
     dx_prior.template block<3, 1>(6, 0) = v_ - v_pred;
@@ -347,9 +351,9 @@ bool iEskf::UpdateObserve(iEskf::ObsFunc obs) {
     dx_prior.template block<3, 1>(12, 0) = ba_ - ba_pred;
     dx_prior.template block<3, 1>(15, 0) = g_ - g_pred;
 
-    M18 G_prior = M18::Identity();
+    Eigen::Matrix<float, 18, 18> G_prior = Eigen::Matrix<float, 18, 18>::Identity();
 
-    M3 J_prior = M3::Identity() - 0.5 * FilterRotation::hat(dx_prior.template block<3, 1>(0, 0));
+    Eigen::Matrix3f J_prior = Eigen::Matrix3f::Identity() - 0.5 * FilterRotation::hat(dx_prior.template block<3, 1>(0, 0));
 
     G_prior.template block<3, 3>(0, 0) = J_prior;
 
@@ -358,20 +362,20 @@ bool iEskf::UpdateObserve(iEskf::ObsFunc obs) {
     dx_prior = G_prior * dx_prior;
 
     // H^T R^{-1} H
-    M18 HTRH = M18::Zero();
+    Eigen::Matrix<float, 18, 18> HTRH = Eigen::Matrix<float, 18, 18>::Zero();
     HTRH.template block<6, 6>(0, 0) = HTVH;
 
     // information form
-    M18 A = Pk.inverse() + HTRH;
+    Eigen::Matrix<float, 18, 18> A = Pk.inverse() + HTRH;
     Qk = A.inverse();
 
-    V18 b = V18::Zero();
+    Eigen::Matrix<float, 18, 1> b = Eigen::Matrix<float, 18, 1>::Zero();
     b.template head<6>() = HTVr;
 
     K_x = Qk * HTRH;
 
     // dx = K_h + (K_x - I) * dx_prior
-    dx_ = Qk * b + (K_x - M18::Identity()) * dx_prior;
+    dx_ = Qk * b + (K_x - Eigen::Matrix<float, 18, 18>::Identity()) * dx_prior;
 
     Update();
 
@@ -382,8 +386,8 @@ bool iEskf::UpdateObserve(iEskf::ObsFunc obs) {
 
   P_ = Qk;
 
-  M18 G_reset = M18::Identity();
-  M3 J_reset = M3::Identity() - 0.5 * FilterRotation::hat(dx_.template block<3, 1>(0, 0));
+  Eigen::Matrix<float, 18, 18> G_reset = Eigen::Matrix<float, 18, 18>::Identity();
+  Eigen::Matrix3f J_reset = Eigen::Matrix3f::Identity() - 0.5 * FilterRotation::hat(dx_.template block<3, 1>(0, 0));
 
   G_reset.template block<3, 3>(0, 0) = J_reset;
 

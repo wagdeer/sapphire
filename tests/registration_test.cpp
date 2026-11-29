@@ -5,7 +5,8 @@
 
 namespace sapphire {
 struct RegistrationTestAccess {
-  static const GaussianVoxelMap* update(Registration& registration, double stamp, const Isometry3d& pose, const VV3& scan) {
+  static const GaussianVoxelMap* update(Registration& registration, double stamp, const Isometry3d& pose,
+                                         const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan) {
     return registration.updateRevisit(stamp, pose, scan);
   }
 };
@@ -17,13 +18,14 @@ using namespace sapphire;
 
 void testPosteriorCovarianceIsSymmetric() {
   iEskf filter;
-  filter.SetInitialConditions({}, V3::Zero(), V3::Zero(), 1.f, V3(0.f, 0.f, -9.8f));
-  auto prior = iEskf::COV::Identity().eval();
+  filter.SetInitialConditions({}, Eigen::Vector3f::Zero(), Eigen::Vector3f::Zero(), 1.f, Eigen::Vector3f(0.f, 0.f, -9.8f));
+  // Prior covariance of the error state.
+  auto prior = Eigen::Matrix<float, 18, 18>::Identity().eval();
   // Matrix inversion can leave slightly different upper and lower entries.
   prior(0, 3) = .2f;
   prior(3, 0) = .2001f;
   filter.SetCov(prior);
-  filter.UpdateObserve([](const iEskf::KFState&, Mat_66<scalar>& h, Vec_6<scalar>& r) {
+  filter.UpdateObserve([](const iEskf::KFState&, Eigen::Matrix<float, 6, 6>& h, Eigen::Matrix<float, 6, 1>& r) {
     h.setIdentity();
     r.setZero();
   });
@@ -37,7 +39,7 @@ struct RevisitFixture {
   RevisitExchange exchange;
   LocalPlaneExchange local_planes;
   Registration tracking{Config{}, exchange, local_planes};
-  VV3 scanner;
+  std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>> scanner;
   std::unique_ptr<GaussianVoxelMap> map = std::make_unique<GaussianVoxelMap>();
 
   RevisitFixture() {
