@@ -292,7 +292,14 @@ class Submap::Impl {
       : archive_(archive),
         map_range_squared_(config.map_range_m * config.map_range_m),
         local_feedback_(config.local_feedback),
-        local_feedback_ba_(config.local_feedback_ba) {}
+        local_feedback_ba_(config.local_feedback_ba),
+        solver_([] {
+          gtsam::ISAM2Params params;
+          // QR avoids squaring the condition number of long odometry chains
+          // by eliminating the whitened Jacobians directly.
+          params.factorization = gtsam::ISAM2Params::QR;
+          return params;
+        }()) {}
 
   void build(InertialFrame&& frame) {
     if (!pending_.empty()) throw std::logic_error("cannot build over an active submap");

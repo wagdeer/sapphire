@@ -7,7 +7,9 @@
 #include <string>
 #include <thread>
 
+#include <sapphire/backend/archive.hpp>
 #include <sapphire/backend/pose_graph.hpp>
+#include <sapphire/backend/submap.hpp>
 #include <sapphire/backend/voxelmap.hpp>
 
 namespace {
@@ -92,6 +94,34 @@ void testQueuedFramesDrainAndSeal() {
   expect(backend->mapTrajectory().samples.size() == 2, "a second finish leaves the trajectory readable");
 }
 
+void testIllConditionedOdometryChain() {
+  TemporaryDirectory directory;
+  sapphire::Archive archive(directory.path);
+  sapphire::Submap submap(archive, mappingConfig(directory.path).methodB);
+
+  // The long lever arms and rotating tangent produce weak pivots even
+  // though the initial prior and odometry edges constrain every pose.
+  constexpr int count = 81;
+  const Eigen::Vector3d stride(250., 7.5, 22.5);
+  const auto axis = Eigen::Vector3d(1., 2., 3.).normalized().eval();
+  for (int i = 0; i < count; ++i) {
+    auto frame = frameAt(i + 1., 0.);
+    frame.frame.odom.translate(i * stride);
+    frame.frame.odom.rotate(Eigen::AngleAxisd(.01 * i, axis));
+    if (submap.update(std::move(frame))) submap.seal();
+  }
+  submap.seal();
+  const auto snapshot = submap.snapshot();
+  expect(snapshot.stats.solver_poses == count, "the graph retains every pose in the ill-conditioned chain");
+  expect(snapshot.optimized_poses.size() == count, "all poses are available after solving the chain");
+  for (int i = 0; i < count; ++i) {
+    const auto& pose = snapshot.optimized_poses[i];
+    const Eigen::Matrix3d rotation = Eigen::AngleAxisd(.01 * i, axis).toRotationMatrix();
+    expect(pose.matrix().allFinite() && (pose.translation() - i * stride).norm() < 1e-6 && pose.linear().isApprox(rotation, 1e-9),
+           "QR preserves the measured step transforms without adding constraints");
+  }
+}
+
 void testWorkerExceptionReachesCaller() {
   TemporaryDirectory directory;
   auto backend = std::make_unique<sapphire::PoseGraphBackend>(mappingConfig(directory.path));
@@ -119,6 +149,7 @@ void testWorkerExceptionReachesCaller() {
 
 int main() {
   testQueuedFramesDrainAndSeal();
+  testIllConditionedOdometryChain();
   testWorkerExceptionReachesCaller();
   std::cout << "All pose graph finalization tests passed\n";
   return EXIT_SUCCESS;
