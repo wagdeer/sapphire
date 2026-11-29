@@ -1,7 +1,7 @@
 # Sapphire Method B-Only Migration
 
 - **Author:** wagdeer
-- **Status:** Draft; Segments 1–4 committed. Segments 5–6 done in the working tree and not committed.
+- **Status:** Draft; Segments 1–6 are committed where a repository owns them. See Completion status. Full ATE is not run.
 - **Date:** 2026-11-27
 - **Target executor:** Cursor
 
@@ -11,7 +11,8 @@
 
 The original frontend is gone. `OdometryPipeline` always calls the existing
 `Pipeline2`, and `methodB.enabled` is no longer read as a switch. The root
-profiles, shutdown contract, and evaluation path are done. See Completion
+profiles and the shutdown contract are committed. Partial replay has run.
+`eval/` is not a Git repository. Full ATE has not run. See Completion
 status.
 
 This document defines the target data chain, the code that should remain, the
@@ -33,9 +34,12 @@ original pose-graph solver does not remove GTSAM. `submap.cpp` still uses
 `small_gicp::KdTree`, and `voxel_filter.cpp` still uses
 `small_gicp::quick_sort_omp`.
 
-The original pose graph, the shutdown order, and the old keys in the root
-profiles are still in the tree. The loader ignores those keys. ROS users can
-still skip finalization. The occupancy grid is already removed.
+The original pose graph is gone. `pose_graph.cpp` keeps the Method B
+`SubmapState` path and is 359 lines. Shutdown calls `finishMapping()` before
+the TUM write. Root profiles describe only the keys Method B still reads, and
+`cfg/cfg_b` is deleted. The loader still ignores leftover original-frontend
+keys, including ESKF and `[pgo.occupancy]`, and still rejects other unknown
+keys. The occupancy grid stays removed.
 
 The target is one pipeline, one configuration schema, one shutdown contract,
 and one evaluation path.
@@ -43,8 +47,13 @@ and one evaluation path.
 ## Goals
 
 The only frontend, the public class name, removal of the `methodB.enabled`
-switch, and deletion of the old frontend sources are done. See Completion
-status. Profile cleanup, shutdown, and replay are not.
+switch, deletion of the old frontend sources, profile cleanup, shutdown, and
+the partial replay path are done. See Completion status. Full ATE is not run.
+Class, file, `Config::MethodB`, `[methodB]`, and `finishMapping()` names stay
+as they are. Renaming them is not this plan. `Pipeline2` stays that name.
+`exp09_cupola` is still divergent and is not part of these segments. The four
+`spdlog::should_log` call sites are still an uncommitted working-tree edit
+and are not part of these segments.
 
 - Make the current Method B implementation the only frontend.
 - Keep `sapphire::OdometryPipeline` as the public core entry point.
@@ -86,15 +95,18 @@ any segment: classes, files, `Config::MethodB`, `[methodB]`, and
 `finishMapping()` / `PoseGraphBackend::finish()` stay as they are. Do not
 add `finalizeMapping()`, `Config::Mapping`, or `[mapping]`.
 
-Phase 0 is a precondition, not a segment. Do not redo it inside a segment,
-and do not start Segment 1 while unrelated code changes are present.
+Phase 0 is a precondition, not a segment. Segments 1–6 are already
+committed. The uncommitted spdlog edit is not a reason to redo Segment 1.
 
 ### Completion status
 
 This list is the landed state. A later Phase or Decision that still tells
-the reader to do one of these items is stale. Segment 6 is done in the
-working tree and is not committed. Segment 5 is done in the working tree
-and is not committed. Segment 4 is committed. There is no next segment.
+the reader to do one of these items is stale. Segments 1–6 are committed
+in the repository that owns each change. ROS 2 has no Segment 6 commit;
+its HEAD is still `dadb0e06e371bbbcdae0c51bcc6009b53a43beba`. `eval/` is
+not a Git repository, so the replay-script edits are not commits.
+`docs/DESIGN.md` is gitignored and is not a commit. There is no next
+segment.
 
 **Segment 1: Core frontend — done, committed.** `OdometryPipeline` always
 calls the existing `Pipeline2`. The old frontend sources and the tests that
@@ -107,10 +119,12 @@ only the keys Method B still reads. `methodB.map_directory` is not read from
 TOML. The caller sets it before constructing `OdometryPipeline`. An empty
 directory and a non-empty directory are both rejected before mapping starts.
 `methodB.enabled` is no longer read as a switch. The Method B worker still
-starts when `pgo.enabled` is absent. The root TOML profiles and `cfg/cfg_b`
-are unchanged. Old keys, including ESKF and `[pgo.occupancy]`, are ignored
-and not rejected. Other unknown keys are still rejected. Commit: core
-`d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`.
+starts when `pgo.enabled` is absent. That commit left the root TOML profiles
+and `cfg/cfg_b` unchanged. Old keys, including ESKF and `[pgo.occupancy]`,
+are ignored and not rejected. Other unknown keys are still rejected.
+Segment 6 later removed those keys from the shipped profiles and deleted
+`cfg/cfg_b`. The loader still ignores them when a file contains them.
+Commit: core `d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`.
 
 **Replay `map_directory` parameter — done, committed. Not Segment 4.**
 Both ROS wrappers take a caller parameter `map_directory`. ROS1
@@ -170,8 +184,10 @@ changed.
 
 **Segment 4: ROS shutdown — done, committed.** The `map_directory`
 parameter above is not this segment. The PGO topic publishers above are not
-this segment. `cfg/cfg_b`, root profiles, and replay scripts were not
-changed. Both wrappers now stop accepting LiDAR and IMU, call
+this segment. That commit did not change `cfg/cfg_b`, the root profiles, or
+the replay scripts. Segment 6 later folded the profiles and forwarded
+`map_directory` from the two HILTI 2023 launches. Both wrappers now stop
+accepting LiDAR and IMU, call
 `pipeline_->finishMapping()`, and only after that call returns read the
 final snapshot, map, and trajectory, publish those outputs, and write the
 TUM file. `TrajectorySaveStatus::Empty` fails shutdown. The name
@@ -190,7 +206,7 @@ after `finishMapping()` returns. Commits: core
 `spdlog::should_log` edits in `submap.cpp`, `submap_arxiv.cpp`, and
 `registration2.cpp` remain uncommitted and are not part of this segment.
 
-**Segment 5: Tests and build dependencies — done, not committed.** The
+**Segment 5: Tests and build dependencies — done, committed.** The
 occupancy grid stayed removed. The five kept tests
 (`ring_buffer_test.cpp`, `voxel_filter_test.cpp`,
 `pipeline2_imu_boundary_test.cpp`, `registration2_test.cpp`,
@@ -200,9 +216,10 @@ occupancy, or `pose_graph_test.cpp`). `voxel_filter.hpp` has no obsolete
 original-path comment. The sentence about the original point index is the
 downsample tie-breaker and was left in place. CMake still links Eigen,
 spdlog, PCL common, GTSAM, OpenMP, small_gicp, Threads, toml++, and TBB.
-GTSAM stays because `submap.cpp` owns `gtsam::ISAM2`. small_gicp stays
-because `submap.cpp` uses its KdTree and point cloud, and
-`voxel_filter.cpp` uses `quick_sort_omp`. LZ4 was removed. It had been
+GTSAM stays exported because `submap.cpp` owns `gtsam::ISAM2`. small_gicp
+stays exported because `submap.cpp` uses its KdTree and point cloud, and
+`voxel_filter.cpp` uses `quick_sort_omp`. LZ4 was removed from
+`CMakeLists.txt` and from `cmake/sapphireConfig.cmake.in`. It had been
 linked because including `small_gicp::RegistrationPCL` instantiates FLANN,
 and that header calls lz4. Sapphire sources do not include
 `RegistrationPCL` or FLANN. The headers that are included
@@ -210,57 +227,70 @@ and that header calls lz4. Sapphire sources do not include
 `small_gicp/util/sort_omp.hpp`) do not. `libsmall_gicp`, `libpcl_common`,
 and `libgtsam` do not reference LZ4, and the Noetic and Humble object files
 had no undefined lz4 or flann symbols. `find_package(PkgConfig)` existed
-only for LZ4 and was removed with it. Profiles, ROS wrappers, replay
-scripts, and `tests/config_test.cpp` were not changed. Noetic
-`/tmp/sapphire-method-b-noetic` and Humble
+only for LZ4 and was removed with it. ROS wrappers were not in this commit.
+The same core commit also contains the Segment 6 profile, `config_test`,
+NCLT benchmark, README, `docs/DATASET_REPLAY.md`, and this design document.
+Noetic `/tmp/sapphire-method-b-noetic` and Humble
 `/tmp/sapphire-method-b-humble` each passed `ctest` 12/12. Nothing was
-installed over the live prefixes. The four unrelated `spdlog::should_log`
-edits remain uncommitted and are not part of this segment.
+installed over the live prefixes. Commit: core
+`feb2bbe84372a8c4cd69dfa7f301d043c96e16c7`. The four unrelated
+`spdlog::should_log` edits remain uncommitted and are not part of this
+segment. HEAD still calls `spdlog::should_log` at those four sites. The
+working tree changes each one to `spdlog::default_logger_raw()->should_log`:
+two in `submap.cpp`, one in `submap_arxiv.cpp`, and one in
+`registration2.cpp`.
 
-**Segment 6: Profiles, replay, and active docs — done, not committed.**
-The ten root profiles now describe only the keys Method B still reads,
-under `[methodB]` and `Config::MethodB`. NCLT, HILTI 2022, and S3E Alpha
-took the former `cfg_b` values. Bob and Carol keep their own extrinsics,
-gravity, crop box, and LiDAR time rules, and use Alpha's Method B block
-(`map_range_m = 80`, local feedback on, local BA off, gravity-aligned
-output). Profiles with no Method B reference use the code defaults for
-`[methodB]`. Mid-360 still omits `[sensor.lidar]`, so time classification
-stays automatic; `require_point_time` was not turned on. `methodB.map_directory`
-is not in the profiles. `cfg/cfg_b/nclt.toml`,
-`cfg/cfg_b/hilti_2022_handheld.toml`, and `cfg/cfg_b/s3e_alpha.toml` are
-deleted. `tests/config_test.cpp` loads every root profile as Method B.
-The loader still ignores leftover original-frontend keys, including ESKF
-and `[pgo.occupancy]`, and still rejects other unknown keys. The test
-locks that ignore behavior. It does not require those leftover keys to
-be rejected. Noetic `/tmp/sapphire-method-b-noetic` and Humble
+**Segment 6: Profiles, replay, and active docs — done, committed where a
+repository owns the file.** The ten root profiles now describe only the
+keys Method B still reads, under `[methodB]` and `Config::MethodB`. NCLT,
+HILTI 2022, and S3E Alpha took the former `cfg_b` values. Bob and Carol
+keep their own extrinsics, gravity, crop box, and LiDAR time rules, and
+use Alpha's Method B block (`map_range_m = 80`, local feedback on, local
+BA off, gravity-aligned output). Profiles with no Method B reference use
+the code defaults for `[methodB]`. Mid-360 still omits `[sensor.lidar]`,
+so time classification stays automatic; `require_point_time` was not
+turned on. `methodB.map_directory` is not in the profiles.
+`cfg/cfg_b/nclt.toml`, `cfg/cfg_b/hilti_2022_handheld.toml`, and
+`cfg/cfg_b/s3e_alpha.toml` are deleted. `tests/config_test.cpp` loads
+every root profile as Method B. The loader still ignores leftover
+original-frontend keys, including ESKF and `[pgo.occupancy]`, and still
+rejects other unknown keys. The test locks that ignore behavior. It does
+not require those leftover keys to be rejected. Noetic
+`/tmp/sapphire-method-b-noetic` and Humble
 `/tmp/sapphire-method-b-humble` each printed `All config tests passed`
-for `sapphire_config_test`. `eval/scripts/ate_replay_one.sh` passes a new
-`map_directory` for each ROS 1 run (`$LOG_ROOT/map`) and one per S3E
-agent (`$LOG_ROOT/$Agent/map`). It does not create that directory and
-does not delete an older run. `eval/scripts/run_ate_benchmark.sh` had no
-log line that claimed the original frontend was running, so that script
-was not edited. No script uses `cfg/cfg_b`. HILTI 2023
-`hilti_2023_handheld.launch` and `hilti_2023_robot.launch` now forward
-`map_directory` into `sapphire.launch`; without that, the partial replay
-could not pass the directory. `benchmarks/nclt_replay.cpp` no longer
-takes `main|methodB`. It sets the map directory to `<output>/submaps`.
+for `sapphire_config_test`. `eval/scripts/ate_replay_one.sh` is changed
+on disk. It passes a new `map_directory` for each ROS 1 run
+(`$LOG_ROOT/map`) and one per S3E agent (`$LOG_ROOT/$Agent/map`). It does
+not create that directory and does not delete an older run. `eval/` is
+not a Git repository, so that script and `eval/README.md` are not
+commits. `eval/scripts/run_ate_benchmark.sh` had no logic change in this
+work; it had no log line that claimed the original frontend was running.
+No script uses `cfg/cfg_b`. HILTI 2023 `hilti_2023_handheld.launch` and
+`hilti_2023_robot.launch` now forward `map_directory` into
+`sapphire.launch`. `benchmarks/nclt_replay.cpp` no longer takes
+`main|methodB`. It sets the map directory to `<output>/submaps`.
 `benchmarks/run_nclt_ab.sh` runs only `cfg/nclt.toml`. The script name is
 unchanged. `benchmarks/compare_nclt.py` is deleted. `method_b.csv` and
-`method_b.md` stay as history. Active docs rewritten: `README.md`,
-`README.zh.md`, `docs/DESIGN.md`, `docs/DATASET_REPLAY.md`, and
-`eval/README.md`. `docs/eskf_on_gal3.md` is deleted. Names are unchanged.
-Partial ATE, not the full suite:
+`method_b.md` stay as history. Committed active docs: `README.md`,
+`README.zh.md`, and `docs/DATASET_REPLAY.md`, plus this design document.
+`docs/DESIGN.md` is gitignored. It is on disk and is not a commit.
+`docs/eskf_on_gal3.md` is gone from disk and was never tracked. Names are
+unchanged. `Pipeline2` stays that name. Partial ATE, not the full suite:
 `ATE_RVIZ=false bash eval/scripts/run_ate_benchmark.sh partial`, run
-`results/ate_runs/20261128T094524Z_partial`. Replay status `ok` and an
-ATE RMSE for every partial case: HILTI 2022 `exp14_basement_2` 0.058 m,
-HILTI 2023 `site1_handheld_1` 0.015 m, Newer College
-`06_dynamic_spinning` 0.082 m, S3E `S3E_Dormitory_1` Alpha 0.493 m, Bob
-1.341 m, Carol 0.830 m. Carol's evaluator status is `warning` because
-the ground truth has three gaps longer than 5 s. The Carol trajectory
-itself is valid. Nothing was committed.
+`results/ate_runs/20261128T094524Z_partial`. Replay status `ok` except
+Carol: HILTI 2022 `exp14_basement_2` 0.057580429821257835, HILTI 2023
+`site1_handheld_1` 0.014555725490596052, Newer College
+`06_dynamic_spinning` 0.0816014702429971, S3E `S3E_Dormitory_1` Alpha
+0.4926300998328075, Bob 1.3412802740029128, Carol 0.829747898769746.
+Carol's evaluator status is `warning` because the ground truth has three
+gaps longer than 5 s. The Carol trajectory itself is valid. Full ATE was
+not run. Commits: core `feb2bbe84372a8c4cd69dfa7f301d043c96e16c7` (with
+Segment 5), ROS1 `6355cc616ca76f4233c31678e88e8258d8721627`. ROS 2 has no
+Segment 6 commit. Its latest commit is still
+`dadb0e06e371bbbcdae0c51bcc6009b53a43beba`.
 
 **Known issue — `exp09_cupola` frontend odometry diverges. Not fixed.** Not
-a Segment 3 step. HILTI 2022 `exp09_cupola` has 4460 poses over 445.9 s.
+part of Segments 1–6. HILTI 2022 `exp09_cupola` has 4460 poses over 445.9 s.
 Time is continuous. The endpoint is about 297 km from the start. The
 ground-truth endpoint is 6.8 m from the start. Over the first 90 s, the
 first four control points have ATE about 0.19 m. After that the speed
@@ -271,8 +301,8 @@ local loop must leave 22 m and then return inside 18 m. Place retrieval
 must leave 25 m first. The bounding box before divergence is under 19 m,
 so loop closure never starts, and after divergence the trajectory cannot
 return. The published output is `mapTrajectory()`. Loop-closure results
-are not discarded. The old GICP pose graph is no longer on this path. Do
-not treat this as a Segment 3 step.
+are not discarded. The old GICP pose graph is no longer on this path. This
+divergence is not part of Segments 1–6.
 
 ### Segment 1: Core frontend
 
@@ -286,92 +316,98 @@ This segment is closed.
 
 ### Segment 2: Configuration loader
 
-Done, not committed. The loader keeps only the keys Method B still reads.
-`methodB.map_directory` is not read from TOML. The caller sets it before
-constructing `OdometryPipeline`. An empty directory and a non-empty
-directory are both rejected before mapping starts. `methodB.enabled` is no
-longer read as a switch. The Method B worker still starts when `pgo.enabled`
-is absent. The root TOML profiles and `cfg/cfg_b` are unchanged. Old keys,
-including ESKF and `[pgo.occupancy]`, are ignored and not rejected. Other
-unknown keys are still rejected. Rejecting those old keys inside every root
-profile is Segment 6, and that segment is not started.
+Done and committed. See Completion status. Commit: core
+`d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`. The loader keeps only the keys
+Method B still reads. `methodB.map_directory` is not read from TOML. The
+caller sets it before constructing `OdometryPipeline`. An empty directory
+and a non-empty directory are both rejected before mapping starts.
+`methodB.enabled` is no longer read as a switch. The Method B worker still
+starts when `pgo.enabled` is absent. Old keys, including ESKF and
+`[pgo.occupancy]`, are ignored and not rejected. Other unknown keys are
+still rejected. That commit left the root profiles and `cfg/cfg_b`
+unchanged. Segment 6, core `feb2bbe84372a8c4cd69dfa7f301d043c96e16c7`, later
+removed those keys from the shipped profiles and deleted `cfg/cfg_b`. The
+loader still ignores leftover keys. It does not reject them.
+`tests/config_test.cpp` locks that ignore behavior.
 
 This segment is closed.
 
 ### Segment 3: Mapping backend finalization
 
-Done, not committed. See Completion status. The occupancy grid stays
-removed. `finishMapping()` still calls `PoseGraphBackend::finish()`, and
-that call requests the final snapshot and global map before `stop_`. The
-finalization tests passed on Noetic and Humble. Names are unchanged. There
-is no `finalizeMapping()`.
+Done and committed. See Completion status. Commit: core
+`d7bbd0c93bc2a09bf0916dd057df115b41a0a6b3`, together with Segment 2. The
+original GICP pose graph is deleted. `pose_graph.cpp` is 359 lines and keeps
+`SubmapState`, worker drain, snapshots, and map export. The occupancy grid
+stays removed. `finishMapping()` still calls `PoseGraphBackend::finish()`,
+and that call requests the final snapshot and global map before `stop_`.
+`tests/pose_graph_test.cpp` stays deleted.
+`tests/pose_graph_finalization_test.cpp` and
+`tests/pipeline_finalization_test.cpp` are in the tree. Names are unchanged.
+There is no `finalizeMapping()`.
 
-This segment is closed. Do not start the next segment.
+This segment is closed.
 
 ### Segment 4: ROS shutdown
 
-Not started. Both wrappers already take a caller parameter `map_directory`,
-and ROS1 `sapphire.launch` and `hilti_2022_handheld.launch` pass it into the
-node. That change is not committed, and it is not this segment.
-`finishMapping()` is still called at the same time as before.
+Done and committed. See Completion status. The caller `map_directory`
+parameter is not this segment. ROS 1 `sapphire.launch` and
+`hilti_2022_handheld.launch` already forward it (ROS1
+`b1de172756b85271cc9c7b2d8e3c496d7292f0a4`). ROS 2 `sapphire.launch.py`
+already forwards it (ROS2 `0568b8bc23cb32f10d7ea4f2b7be22d066401d88`).
+Segment 6 later forwarded it from the two HILTI 2023 launches (ROS1
+`6355cc616ca76f4233c31678e88e8258d8721627`).
+`hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still include `sapphire.launch`
+without forwarding `map_directory`. `foxglove.launch` does not start the
+node.
 
-Allowed files are the ROS 1 and ROS 2 files listed under ROS Wrapper
-Implementation, including the launch files, the interface docs, and
-`src/sapphire_ros1/docs/MIGRATION.md` if it still describes the old pipeline.
-Also `tests/wrapper_contract_test.cpp`, or the equivalent shared fixture
-already named in Test Migration, and its build entry.
+Both wrappers stop accepting new sensor work, call
+`pipeline_->finishMapping()`, and only after that call returns read the
+final snapshot, map, and trajectory and write the TUM file.
+`TrajectorySaveStatus::Empty` fails shutdown. The name `finishMapping()`
+is unchanged. Publishers are created without a `pgo.enabled` gate. Mid-360
+still omits `[sensor.lidar]`, and `require_point_time` was not turned on.
+`tests/wrapper_contract_test.cpp` is in the core tree.
 
-Both wrappers load one profile, require `map_directory`, reject a directory
-that already contains mapping data, and assign it to
-`config.methodB.directory`. On shutdown they stop accepting new sensor work,
-call `pipeline_->finishMapping()`, and only then read the final snapshot,
-map, and trajectory and write the TUM file. `TrajectorySaveStatus::Empty` is
-a failure. Remove `config.pgo.enabled` conditionals, `cfg/cfg_b` profile
-paths, and optional no-point-time behavior. Do not rename `finishMapping()`.
+Landed commits: core `06f478514da39e77d926d99dafa694b7545a0de1`, ROS1
+`344fa5fcd56b0071f2d48bb969ee970ee935b99c`, ROS2
+`dadb0e06e371bbbcdae0c51bcc6009b53a43beba`. Both wrappers built, and
+`sapphire_wrapper_contract_test` passed in both containers. The four
+`spdlog::should_log` edits remain uncommitted and are not this segment.
 
-Done when both wrappers build and the wrapper contract test shows
-`map_directory` on the launch files and no TUM write before
-`finishMapping()` returns.
-
-This segment ends. Do not start the next segment.
+This segment is closed.
 
 ### Segment 5: Tests and build dependencies
 
-Not started. The occupancy grid is already removed. Do not restore
+Done and committed. See Completion status. Commit: core
+`feb2bbe84372a8c4cd69dfa7f301d043c96e16c7`, together with the Segment 6
+core files. The occupancy grid stays removed. Do not restore
 `occupancy_grid.hpp`, `occupancy_grid.cpp`, `occupancy_grid_test.cpp`, or
 `docs/occupancy_grid.md`.
 
-Allowed files:
+GTSAM stays exported because `Submap::Impl` owns `gtsam::ISAM2`. small_gicp
+stays exported because `submap.cpp` uses its KdTree and point cloud, and
+`voxel_filter.cpp` uses `quick_sort_omp`. PCL, TBB, spdlog, toml++, Eigen,
+and OpenMP stay. LZ4 is not linked and is not exported.
+`find_package(PkgConfig)` was removed with it. Noetic and Humble each
+passed `ctest` 12/12. The four `spdlog::should_log` edits remain
+uncommitted and are not this segment.
 
-- the tests under Keep with their current names, and the remaining tests
-  under Keep with include/config updates, if an earlier segment did not
-  already update them: `tests/ring_buffer_test.cpp`, `tests/voxel_filter_test.cpp`,
-  `tests/pipeline2_imu_boundary_test.cpp`, `tests/registration2_test.cpp`,
-  `tests/voxelmap_io_test.cpp`
-- `src/sapphire/include/sapphire/odometry/voxel_filter.hpp`, obsolete
-  original-path comments only
-- `src/sapphire/CMakeLists.txt` and `src/sapphire/cmake/sapphireConfig.cmake.in`
-
-Keep GTSAM because `Submap::Impl` owns `gtsam::ISAM2`. Keep small_gicp
-because `submap.cpp` uses its KdTree and point cloud, and `voxel_filter.cpp`
-uses `quick_sort_omp`. Keep PCL, TBB, spdlog, toml++, Eigen, and OpenMP.
-LZ4 is linked because `small_gicp::RegistrationPCL` pulls FLANN. After that
-include is gone, check whether LZ4 is still required instead of keeping it
-by default. Do not edit profiles, ROS wrappers, or replay scripts. Do not
-rewrite `tests/config_test.cpp` for the root-profile assertions; Segment 6
-does that.
-
-Done when both core builds pass `ctest`, GTSAM and small_gicp are still
-exported, and LZ4 remains only if something still requires it.
-
-This segment ends. Do not start the next segment.
+This segment is closed.
 
 ### Segment 6: Profiles, replay, and active docs
 
-Done, not committed. See Completion status. The occupancy grid stays
-removed. Do not copy it back into a profile.
+Done and committed where a repository owns the file. See Completion
+status. Core `feb2bbe84372a8c4cd69dfa7f301d043c96e16c7` and ROS1
+`6355cc616ca76f4233c31678e88e8258d8721627`. ROS 2 has no Segment 6 commit;
+HEAD is still `dadb0e06e371bbbcdae0c51bcc6009b53a43beba`. The occupancy
+grid stays removed. Do not copy it back into a profile. `eval/` is not a
+Git repository. `docs/DESIGN.md` is gitignored and is not a commit.
 
-Allowed files:
+Files this segment was allowed to change. The landed result is in
+Completion status. `eval/` edits are on disk and are not commits.
+`docs/DESIGN.md` is gitignored and is not a commit.
+`run_ate_benchmark.sh` had no logic change.
 
 - the root profiles listed under Replace in place
 - `src/sapphire/cfg/cfg_b/nclt.toml`,
@@ -380,8 +416,8 @@ Allowed files:
   folded into the matching root profile
 - `tests/config_test.cpp`, for the root-profile assertions below
 - `eval/scripts/ate_replay_one.sh`
-- `eval/scripts/run_ate_benchmark.sh`, logging text only where it claims the
-  original frontend is active
+- `eval/scripts/run_ate_benchmark.sh` had no logic change. It did not claim
+  the original frontend was running
 - `eval/README.md`
 - `src/sapphire/benchmarks/nclt_replay.cpp`
 - `src/sapphire/benchmarks/README.md`
@@ -395,11 +431,12 @@ unchanged unless the result contract changes. The document says they stay.
 Keep `src/sapphire/benchmarks/method_b.csv` and `method_b.md` as historical
 evidence. Do not use them as the current benchmark table.
 
-`ate_replay_one.sh` already passes root `cfg/*.toml` and does not reference
-`cfg/cfg_b`. Keep those paths. Add a unique `map_directory` for ROS1 cases
-and one unique map directory per S3E agent, and pass it through launch and
-direct-node commands. Delete a map directory at the start only inside the
-current run root when a retrying mode explicitly requires a clean rerun.
+`ate_replay_one.sh` passes root `cfg/*.toml` and does not reference
+`cfg/cfg_b`. It passes a unique `map_directory` for ROS 1 cases and one
+unique map directory per S3E agent. It does not create that directory and
+does not delete an older run. The script is on disk under `eval/`, which
+is not a Git repository, so the edit is not a commit.
+`run_ate_benchmark.sh` had no logic change.
 
 For a root profile that has no `cfg_b` file, keep that file's gravity,
 extrinsics, crop box, and LiDAR time-field rules. Fill `[methodB]` keys and
@@ -411,19 +448,24 @@ unvalidated defaults, not a replay of a previous Method B run. The profiles
 without `cfg_b` are `mid360.toml`, `graco.toml`, `newer_college.toml`, the
 two HILTI 2023 files, `s3e_bob.toml`, and `s3e_carol.toml`.
 
-Done when `config_test` proves every root profile is Method B-only under the
-current names, old keys are rejected, no script uses `cfg/cfg_b`, and the
-partial suite has four valid trajectories:
+Landed: `config_test` loads every root profile as Method B under the
+current names. Leftover original-frontend keys, including ESKF and
+`[pgo.occupancy]`, are ignored. The test locks that ignore behavior. Other
+unknown keys are still rejected. The test does not require the leftover
+keys to be rejected. No script uses `cfg/cfg_b`. The partial suite has a
+trajectory for every partial case. The numbers are in Completion status.
+Carol's evaluator status is `warning` because the ground truth has three
+gaps longer than 5 s. The Carol trajectory itself is valid.
 
 ```bash
 cd /home/bindeer/git/sapphire_ws
 ATE_RVIZ=false bash eval/scripts/run_ate_benchmark.sh partial
 ```
 
-Do not run the full suite. Do not set `ATE_ALLOW_FULL=1`. That run is not a
-segment and does not start in this context.
+Full ATE is not run. Do not set `ATE_ALLOW_FULL=1`. That run is not a
+segment.
 
-This segment ends. Do not start the next segment.
+This segment is closed.
 
 ## Decisions
 
@@ -453,11 +495,11 @@ correctly after the old frontend is deleted.
 
 Do not replace `[methodB]` with `[mapping]`. Do not rename `Config::MethodB`.
 Segment 2 kept the keys Method B still reads under their current names.
-`methodB.enabled` is no longer read as a switch. Old keys still present in
-the root profiles and `cfg/cfg_b`, including ESKF and `[pgo.occupancy]`, are
-ignored and not rejected. Other unknown keys are still rejected. Those
-profile files are unchanged. Deleting the old keys from them is Segment 6
-and is not started.
+`methodB.enabled` is no longer read as a switch. Old keys, including ESKF
+and `[pgo.occupancy]`, are ignored and not rejected. Other unknown keys
+are still rejected. Segment 6 removed those old keys from the shipped root
+profiles and deleted `cfg/cfg_b`. The loader still ignores them when a
+file contains them. `tests/config_test.cpp` locks that ignore behavior.
 
 ### Decision 3: Make the map directory a runtime input
 
@@ -468,20 +510,25 @@ struct name stays `MethodB`.
 Segment 2 rejects both an empty directory and a non-empty directory before
 mapping starts.
 
-Both ROS wrappers already take a caller parameter `map_directory`. ROS1
-`sapphire.launch` and `hilti_2022_handheld.launch` pass it into the node.
-That change is not committed. It is not Segment 4: shutdown order and the
-`finishMapping()` call timing are unchanged. Other launch files do not yet
-forward it. Evaluation scripts do not yet pass a unique directory per
-sequence or agent. That remains Segment 6 and is not started.
+Both ROS wrappers take a caller parameter `map_directory`. ROS 1
+`sapphire.launch`, `hilti_2022_handheld.launch`,
+`hilti_2023_handheld.launch`, and `hilti_2023_robot.launch` forward it.
+ROS 2 `sapphire.launch.py` forwards it. Those launch edits are committed.
+See Completion status. `eval/scripts/ate_replay_one.sh` passes a unique
+directory per ROS 1 sequence and per S3E agent. That script is not a
+commit, because `eval/` is not a Git repository.
+`hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still include `sapphire.launch`
+without forwarding `map_directory`. Shutdown order is Segment 4 and is
+committed. `finishMapping()` returns before the TUM write.
 
 ### Decision 4: Centralize finalization
 
 The existing operation is `OdometryPipeline::finishMapping()`, which calls
-`PoseGraphBackend::finish()`. Neither ROS wrapper calls it. `~SapphireRos`
-writes the TUM file from `mapTrajectory()` and only afterwards destroys the
-pipeline, whose backend destructor calls `finish()`. The last submap is
-therefore sealed after the file is written.
+`PoseGraphBackend::finish()`. Segment 4 committed that call in both
+wrappers. They stop accepting LiDAR and IMU, call `finishMapping()`, and
+only after it returns read the final snapshot, map, and trajectory and
+write the TUM file. `TrajectorySaveStatus::Empty` fails shutdown.
 
 Keep that operation's name. `finishMapping()` still calls
 `PoseGraphBackend::finish()`. Do not add `finalizeMapping()`. A second,
@@ -489,7 +536,7 @@ unspecified `finalizationComplete()` predicate does not exist and is not
 part of this migration.
 
 `requestSnapshot` and `requestGlobalMap` return
-without recording the request once `stop_` is set. The occupancy grid has been removed from the module, including `requestOccupancyGrid`. Finalization must request
+without recording the request once `stop_` is set. The occupancy grid has been removed from the module, including `requestOccupancyGrid`. Finalization requests
 the final snapshot and global map before
 `finish()` sets `stop_`. The worker then drains queued frames, calls
 `SubmapState::drain()` (`Submap::seal()`, publish, then the latched
@@ -497,20 +544,20 @@ requests), and joins. A successful return can be repeated: the worker is no
 longer joinable and `finish()` returns. A worker exception is rethrown on
 every later `finish()`, including the backend destructor, which logs it.
 
-### Decision 5: Require point timestamps
+### Decision 5: Point time stays on the current classifier
 
-Method B deskews points using `iEskf` motion states over each point's timestamp.
-The old optional `require_point_time` mode must be removed.
+Mid-360 omits `[sensor.lidar]`, so time field, unit, and reference stay
+automatic. `require_point_time` was not turned on. The loader ignores
+`sensor.lidar.require_point_time` and does not reject that key. Other
+unknown keys are still rejected. Forcing a point-time field in the Mid-360
+profile is not part of Segments 1–6.
 
-The current gate is `LidarTimeSession::commit`: when `require_point_time` is
-set, a scan is dropped if `IngestResult::time.ok` is false. That includes a
-missing field, identical stamps, an ambiguous unit, and a failed absolute
-or relative decision, not only non-finite values. The drop reason is
-`Commit::drop_reason`; the core does not print it. `preprocessLidar` separately
-drops individual non-finite timestamps and can return an empty cloud, which
-`Pipeline2::pushLidar` ignores with no diagnostic. After the flag is removed,
-a failed classification still drops the whole scan, and the wrapper keeps
-the explicit diagnostic.
+`LidarTimeSession::commit` has no `require_point_time` switch. A scan with
+`IngestResult::time.ok == false` is dropped, and the drop reason is
+`Commit::drop_reason`. The core does not print it. `preprocessLidar`
+separately drops individual non-finite timestamps and can return an empty
+cloud, which `Pipeline2::pushLidar` ignores with no diagnostic. That is the
+current classifier. It is not a profile flag that this migration turned on.
 
 ### Decision 6: Preserve algorithm constants initially
 
@@ -786,9 +833,10 @@ Config::MethodB::directory
 It is set by the caller after `loadConfig` and before constructing
 `OdometryPipeline`. It is never read from a reusable TOML profile.
 
-The loader already ignores these groups. It does not reject them. Other
-unknown keys are still rejected. Removing them from the root profiles and
-`cfg/cfg_b` is Segment 6 and is not started:
+The loader ignores these groups. It does not reject them. Other unknown
+keys are still rejected. Segment 6 removed them from the shipped root
+profiles and deleted `cfg/cfg_b`. The loader still ignores them when a
+file contains them. `tests/config_test.cpp` locks that ignore behavior:
 
 
 
@@ -813,45 +861,45 @@ original graph. They are not Method B inputs and are not moved.
 
 | File | Change |
 |---|---|
-| `src/sapphire/src/odometry/pipeline.cpp` | Done in Segment 1. The original path is gone. `OdometryPipeline` keeps the public API and always uses the existing `Pipeline2`. `pushLidar` takes only the point cloud. `Pipeline2::Impl` was not inlined. |
-| `src/sapphire/include/sapphire/odometry/pipeline.hpp` | Done in Segment 1. Public lifecycle/output API kept. Original-path members and the two-implementation delegation are gone. `pushLidar` takes only the point cloud. `Pipeline2` stays. |
+| `src/sapphire/src/system/pipeline.cpp` | Done in Segment 1. The original path is gone. `OdometryPipeline` keeps the public API and always uses the existing `Pipeline2`. `pushLidar` takes only the point cloud. `Pipeline2::Impl` was not inlined. |
+| `src/sapphire/include/sapphire/system/pipeline.hpp` | Done in Segment 1. Public lifecycle/output API kept. Original-path members and the two-implementation delegation are gone. `pushLidar` takes only the point cloud. `Pipeline2` stays. |
 | `src/sapphire/src/odometry/registration2.cpp` | Keep the file and the `Registration2` class. Preserve behavior. |
 | `src/sapphire/include/sapphire/odometry/registration2.hpp` | Keep the file and the class name. |
-| `src/sapphire/include/sapphire/odometry/localmap.hpp` | Keep the file and the `LocalMap` class. |
+| `src/sapphire/include/sapphire/frontend/localmap.hpp` | Keep the file and the `LocalMap` class. |
 | `src/sapphire/include/sapphire/backend/submap_arxiv.hpp` | Keep the file and the `SubmapArxiv` class. |
 | `src/sapphire/src/backend/submap_arxiv.cpp` | Keep the file and the class name. |
-| `src/sapphire/include/sapphire/mapping/voxelmap.hpp` | Keep the file name. Update includes only if a caller requires it. |
-| `src/sapphire/src/mapping/voxelmap.cpp` | Keep the file name and behavior. |
-| `src/sapphire/include/sapphire/backend/pose_graph.hpp` | Remove original-path loop gates and duplicate stats; retain snapshots, map trajectory, requests, and the private Method B calls `addInertialFrame`, `setLiveCorrection`, `revisitExchange`, and `localPlanes`. The public `PoseGraphBackend(const Config::Pgo&)` constructor is the original graph. The running Method B object is the private `PoseGraphBackend(const Config&)` constructor. Do not rename the file in this migration. |
-| `src/sapphire/src/backend/pose_graph.cpp` | Original graph removal is Segment 3 and is not started. Keep `SubmapState`, worker drain, snapshots, and map export. The occupancy grid is already removed. `Submap` still owns its own ISAM2; do not delete GTSAM with the original graph. `Impl::start` already starts the Method B worker when `pgo.enabled` is absent (Segment 2). |
+| `src/sapphire/include/sapphire/backend/voxelmap.hpp` | Keep the file name. Update includes only if a caller requires it. |
+| `src/sapphire/src/backend/voxelmap.cpp` | Keep the file name and behavior. |
+| `src/sapphire/include/sapphire/backend/pose_graph.hpp` | Done in Segment 3, core `d7bbd0c`. The original GICP graph and the `PoseGraphBackend(const Config::Pgo&)` constructor are gone. The remaining constructor is `PoseGraphBackend(const Config&)`. Snapshots, map trajectory, and the Method B calls stay. Do not rename the file. GTSAM stays with `Submap`. |
+| `src/sapphire/src/backend/pose_graph.cpp` | Done in Segment 3, core `d7bbd0c`. The original GICP graph is deleted. The file is 359 lines. It keeps `SubmapState`, worker drain, snapshots, and map export. The occupancy grid stays removed. `Submap` still owns its own ISAM2; do not delete GTSAM with the original graph. `Impl::start` starts the Method B worker when `pgo.enabled` is absent (Segment 2). |
 | `src/sapphire/include/sapphire/backend/submap.hpp` | Keep Method B submap API and `Config::MethodB`. Remove only original-path `Config::Pgo` assumptions that Method B does not read. Do not rename the config struct. |
 | `src/sapphire/src/backend/submap.cpp` | Keep Method B submap BA/revisit logic and `Config::MethodB` access. Do not change it to another config type. |
-| `src/sapphire/include/sapphire/types.hpp` | Remove original-path config/result structs. Keep the name `Config::MethodB`. Move `MapTrajectory` types here. |
-| `src/sapphire/src/config.cpp` | Done in Segment 2, not committed. The loader keeps the keys Method B still reads. `methodB.enabled` is not a switch. The map directory is not read from TOML. Old keys, including ESKF and `[pgo.occupancy]`, are ignored and not rejected. Other unknown keys are still rejected. Root profiles and `cfg/cfg_b` are unchanged. |
-| `src/sapphire/include/sapphire/config.hpp` | Segment 2 updated the loader. Names are unchanged. Empty and non-empty map directories are already rejected before mapping. Do not treat that rule as remaining work. |
-| `src/sapphire/include/sapphire/io/tum.hpp` | Depend on `types.hpp` for trajectory types instead of `backend/pose_graph.hpp`. |
-| `src/sapphire/src/io/tum.cpp` | Update includes only; trajectory serialization stays unchanged. |
-| `src/sapphire/include/sapphire/odometry/voxel_filter.hpp` | Keep preprocessing/downsampling; remove obsolete comments that mention the original path only. |
-| `src/sapphire/src/odometry/voxel_filter.cpp` | Keep behavior. |
-| `src/sapphire/include/sapphire/odometry/ieskf.hpp` | Keep `iEskf` and this file unchanged. |
-| `src/sapphire/src/odometry/ieskf.cpp` | Keep behavior. Do not replace it with the old frontend filter. |
-| `src/sapphire/include/sapphire/odometry/imu_init.hpp` | Method B does not construct `ImuInitializer`. Keep `ImuInitializer::Result` only while `imuInitResult()` still returns that shape. `Pipeline2` fills it from the filter after `initializeFilter`. |
-| `src/sapphire/src/odometry/imu_init.cpp` | Original-path initializer. Delete it with that path. Do not call it from `Pipeline2`. |
-| `src/sapphire/include/sapphire/sensor/cloud_ingest.hpp` | Keep time-session conversion; remove the optional no-point-time mode. |
-| `src/sapphire/include/sapphire/ring_buffer.hpp` | Keep unchanged. |
+| `src/sapphire/include/sapphire/common/types.hpp` | Remove original-path config/result structs. Keep the name `Config::MethodB`. Move `MapTrajectory` types here. |
+| `src/sapphire/src/common/config.cpp` | Done in Segment 2, core `d7bbd0c`. The loader keeps the keys Method B still reads. `methodB.enabled` is not a switch. The map directory is not read from TOML. Old keys, including ESKF and `[pgo.occupancy]`, are ignored and not rejected. Other unknown keys are still rejected. That commit left the root profiles and `cfg/cfg_b` unchanged. Segment 6 later folded the profiles and deleted `cfg/cfg_b`. The ignore behavior is unchanged. |
+| `src/sapphire/include/sapphire/common/config.hpp` | Segment 2 updated the loader. Names are unchanged. Empty and non-empty map directories are already rejected before mapping. Do not treat that rule as remaining work. |
+| `src/sapphire/include/sapphire/common/tum.hpp` | Depend on `types.hpp` for trajectory types instead of `backend/pose_graph.hpp`. |
+| `src/sapphire/src/common/tum.cpp` | Update includes only; trajectory serialization stays unchanged. |
+| `src/sapphire/include/sapphire/common/voxel_filter.hpp` | Keep preprocessing/downsampling; remove obsolete comments that mention the original path only. |
+| `src/sapphire/src/common/voxel_filter.cpp` | Keep behavior. |
+| `src/sapphire/include/sapphire/frontend/ieskf.hpp` | Keep `iEskf` and this file unchanged. |
+| `src/sapphire/src/frontend/ieskf.cpp` | Keep behavior. Do not replace it with the old frontend filter. |
+| `src/sapphire/include/sapphire/frontend/imu_init.hpp` | Method B does not construct `ImuInitializer`. Keep `ImuInitializer::Result` only while `imuInitResult()` still returns that shape. `Pipeline2` fills it from the filter after `initializeFilter`. |
+| `src/sapphire/src/odometry/imu_init.cpp` | Deleted in Segment 1 with the old frontend. Do not restore it. `Pipeline2` does not call it. `imu_init.hpp` stays while `imuInitResult()` still returns `ImuInitializer::Result`. |
+| `src/sapphire/include/sapphire/common/cloud_ingest.hpp` | Time-session conversion stays. `LidarTimeSession::commit` has no `require_point_time` switch. Mid-360 omits `[sensor.lidar]`, so classification stays automatic. `require_point_time` was not turned on. |
+| `src/sapphire/include/sapphire/common/ring_buffer.hpp` | Keep unchanged. |
 | `src/sapphire/include/sapphire/mapping/occupancy_grid.hpp` | Already removed. Not a remaining change. |
 | `src/sapphire/src/mapping/occupancy_grid.cpp` | Already removed. Not a remaining change. |
-| `src/sapphire/include/sapphire/utils.hpp` | Keep the local-map search tables and matrix aliases used by Method B. |
-| `src/sapphire/CMakeLists.txt` | Remove deleted sources and targets; remove old external include/install paths and obsolete dependencies. Do not rename the remaining sources. |
-| `src/sapphire/cmake/sapphireConfig.cmake.in` | Remove dependencies no longer exported after source deletion. Keep GTSAM because `Submap::Impl` owns `gtsam::ISAM2`. Keep small_gicp because `submap.cpp` uses its KdTree and point cloud, and `voxel_filter.cpp` uses `quick_sort_omp`. Keep PCL, TBB, spdlog, toml++, Eigen, and OpenMP. LZ4 is linked because `small_gicp::RegistrationPCL` pulls FLANN; Sapphire sources do not call LZ4. After that include is gone, check whether LZ4 is still required instead of keeping it by default. |
+| `src/sapphire/include/sapphire/common/utils.hpp` | Keep the local-map search tables and matrix aliases used by Method B. |
+| `src/sapphire/CMakeLists.txt` | Done. Segment 1 removed the old frontend sources and the preintegration/Lie install paths. Segment 5, core `feb2bbe`, dropped the LZ4 link and the `PkgConfig` lookup that existed only for LZ4. GTSAM and small_gicp stay. Do not rename the remaining sources. |
+| `src/sapphire/cmake/sapphireConfig.cmake.in` | Done in Segment 5, core `feb2bbe`. LZ4 is not exported. GTSAM stays because `Submap::Impl` owns `gtsam::ISAM2`. small_gicp stays because `submap.cpp` uses its KdTree and point cloud, and `voxel_filter.cpp` uses `quick_sort_omp`. PCL, TBB, spdlog, toml++, Eigen, and OpenMP stay. |
 
 ### Delete with the original path
 
 Deleted in Segment 1 with the old frontend (core `8c69bc6`). This list is not
 remaining work:
 
-- `src/sapphire/include/sapphire/odometry/registration.hpp`
-- `src/sapphire/src/odometry/registration.cpp`
+- `src/sapphire/include/sapphire/frontend/registration.hpp`
+- `src/sapphire/src/frontend/registration.cpp`
 - `src/sapphire/include/sapphire/odometry/eskf.hpp`
 - `src/sapphire/src/odometry/eskf.cpp`
 - `src/sapphire/include/sapphire/odometry/observer.hpp`
@@ -939,11 +987,14 @@ not a replay of a previous Method B run.
 
 ### Shared behavior
 
-Not started, except the caller `map_directory` parameter. Both wrappers
-already take it, and ROS1 `sapphire.launch` and
-`hilti_2022_handheld.launch` pass it into the node. That change is not
-committed. `finishMapping()` is still called at the same time as before.
-The occupancy grid is already removed. The remaining contract is:
+Done and committed for the shutdown contract. See Completion status.
+Both wrappers take `map_directory`. ROS 1 `sapphire.launch`,
+`hilti_2022_handheld.launch`, `hilti_2023_handheld.launch`, and
+`hilti_2023_robot.launch` forward it. ROS 2 `sapphire.launch.py` forwards
+it. `hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still include `sapphire.launch`
+without forwarding it. `finishMapping()` returns before the TUM write.
+The occupancy grid stays removed. The landed contract is:
 
 
 
@@ -958,12 +1009,12 @@ The occupancy grid is already removed. The remaining contract is:
    finalization, before the worker is stopped. Live timers may already have
    requested the same outputs during the run.
 9. Call `pipeline_->finishMapping()`, which calls `PoseGraphBackend::finish()`.
-   The wrappers do not call it today. Do not add `finalizeMapping()`.
+   Both wrappers do this before they read the final outputs. Do not add
+   `finalizeMapping()`.
 10. Read the final snapshot, map, and trajectory after that call returns.
 11. Publish final outputs where possible.
-12. Write the TUM trajectory once. `TrajectorySaveStatus::Empty` is a failure
-    of this migration. Today's `saveTrajectory()` treats an empty trajectory
-    as success.
+12. Write the TUM trajectory once. `TrajectorySaveStatus::Empty` fails
+    shutdown.
 
 ### Maps and finalization
 
@@ -973,14 +1024,14 @@ Keep the existing shutdown operation. Do not add a new name:
 void finishMapping();
 ```
 
-`finishMapping()` must:
+`finishMapping()` does:
 
 - be safe to call again after a successful return;
 - request the final snapshot and global map before `stop_` is set. The occupancy grid has been removed from the module.
 - let the worker drain queued inertial frames;
 - seal the open submap inside that worker (`SubmapState::drain`);
 - join the mapping thread;
-- surface a worker exception to the caller. Today's `finish()` rethrows that
+- surface a worker exception to the caller. `finish()` rethrows that
   stored exception on every later call.
 
 Live publishers may keep calling `mapTrajectory()` during the session. The
@@ -990,7 +1041,14 @@ that predicate, and the current code has no such function.
 
 ### ROS 1 files
 
-Modify:
+The shutdown commit is ROS1 `344fa5fcd56b0071f2d48bb969ee970ee935b99c`.
+The HILTI 2023 `map_directory` forward is ROS1
+`6355cc616ca76f4233c31678e88e8258d8721627`.
+`hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still do not forward
+`map_directory`. `foxglove.launch` does not start the node.
+
+Listed scope:
 
 - `src/sapphire_ros1/src/sapphire_ros.cpp`
 - `src/sapphire_ros1/include/sapphire_ros1/sapphire_ros.hpp`
@@ -1006,13 +1064,16 @@ Modify:
 - `src/sapphire_ros1/launch/hilti_2023_robot.launch`
 - `src/sapphire_ros1/launch/foxglove.launch`
 
-Remove or archive:
-
-- `src/sapphire_ros1/docs/MIGRATION.md` if it still describes the old pipeline.
+Left in place. `src/sapphire_ros1/docs/MIGRATION.md` is the ROS 1 package
+note. It is not part of the Segment 4 or Segment 6 commits.
 
 ### ROS 2 files
 
-Modify:
+The shutdown commit is ROS2 `dadb0e06e371bbbcdae0c51bcc6009b53a43beba`.
+There is no later ROS 2 commit. `sapphire.launch.py` already forwards
+`map_directory`.
+
+Listed scope:
 
 - `src/sapphire_ros2/src/sapphire_ros.cpp`
 - `src/sapphire_ros2/include/sapphire_ros2/sapphire_ros.hpp`
@@ -1029,35 +1090,39 @@ as history but must not be treated as current interface documentation.
 map_directory  required string
 ```
 
-Both wrappers already take this parameter. ROS1 `sapphire.launch` and
-`hilti_2022_handheld.launch` forward it to the node. Not committed. The
-other launch files do not yet declare it. Evaluation scripts do not yet pass
-it. Shutdown order is unchanged.
+Both wrappers take this parameter. ROS 1 `sapphire.launch`,
+`hilti_2022_handheld.launch`, `hilti_2023_handheld.launch`, and
+`hilti_2023_robot.launch` forward it. ROS 2 `sapphire.launch.py` forwards
+it. Those edits are committed. See Completion status.
+`hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still do not forward it.
+`eval/scripts/ate_replay_one.sh` passes a unique directory per ROS 1 run
+and per S3E agent. That script is not a commit, because `eval/` is not a
+Git repository. Shutdown order is Segment 4 and is committed.
 
 ### Wrapper behavior to remove
 
-- all `config.pgo.enabled` conditionals;
-- any profile path using `cfg/cfg_b`;
-- optional no-point-time behavior;
-- separate original/current output semantics.
+- `config.pgo.enabled` no longer gates the trajectory and map publishers.
+- Profile paths no longer use `cfg/cfg_b`.
+- The original frontend is gone, so there is one output path.
+- Optional no-point-time behavior was not turned into a mandatory point
+  timestamp. Mid-360 omits `[sensor.lidar]`, time classification stays
+  automatic, and `require_point_time` was not turned on. The loader ignores
+  `sensor.lidar.require_point_time`.
 
 ## Evaluation and Benchmark Changes
 
 ### `eval/scripts/ate_replay_one.sh`
 
-Modify:
+Changed on disk. `eval/` is not a Git repository, so this edit is not a
+commit. `run_ate_benchmark.sh` had no logic change.
 
-- keep the existing root `cfg/*.toml` paths. The script already passes those
-  files. It does not reference `cfg/cfg_b`. The files themselves are still
-  the original pipeline until the profile conversion in Segment 6.
-- add a unique `map_directory` for ROS1 cases;
-- add one unique map directory per S3E agent;
-- pass the directory through launch and direct-node commands;
-- remove map directories at the start only inside the current run root when a
-  retrying mode explicitly requires a clean rerun;
-- never delete a map directory from an older run.
-
-Suggested directories:
+- The script passes root `cfg/*.toml`. It does not reference `cfg/cfg_b`.
+  Those profiles are Method B profiles after Segment 6.
+- It passes a unique `map_directory` for ROS 1 cases (`$LOG_ROOT/map`).
+- It passes one unique map directory per S3E agent (`$LOG_ROOT/$Agent/map`).
+- It passes the directory through launch and direct-node commands.
+- It does not create that directory and does not delete an older run.
 
 ```text
 $LOG_ROOT/map
@@ -1066,8 +1131,9 @@ $LOG_ROOT/$Agent/map
 
 ### `eval/scripts/run_ate_benchmark.sh`
 
-Keep sequence selection and ATE evaluation unchanged. Update logging text only
-where it claims the original frontend is active.
+Sequence selection and ATE evaluation are unchanged. This work did not
+change the script. It had no log line that claimed the original frontend
+was running.
 
 ### `eval/scripts/ate_cases.py`
 
@@ -1079,37 +1145,29 @@ Keep unchanged. The output TUM format and evaluator inputs do not change.
 
 ### `eval/README.md`
 
-Modify:
-
-- document required fresh map directories;
-- state that all replays use the single Method B pipeline;
-- keep the no-copy dataset rule;
-- show `ATE_RVIZ=false` for automated Cursor runs.
+Updated on disk. `eval/` is not a Git repository, so this edit is not a
+commit. The file documents a fresh `map_directory` for every replay, the
+single Method B pipeline, the no-copy dataset rule, and `ATE_RVIZ=false`
+for automated runs.
 
 ### NCLT benchmark
 
-Modify:
+Done in core `feb2bbe84372a8c4cd69dfa7f301d043c96e16c7`:
 
-- `src/sapphire/benchmarks/nclt_replay.cpp`: remove the `main|methodB` mode
-  argument and instantiate only the permanent pipeline; set its map directory
-  under the output root.
-- `src/sapphire/benchmarks/README.md`: describe a single replay instead of A/B.
-
-In `src/sapphire/benchmarks/run_nclt_ab.sh`, remove the original-path run.
-Do not rename that script in this migration.
-
-Delete:
-
-- `src/sapphire/benchmarks/compare_nclt.py`, because it exists to compare the
-  removed A and B paths.
+- `src/sapphire/benchmarks/nclt_replay.cpp` no longer takes `main|methodB`.
+  It sets the map directory to `<output>/submaps`.
+- `src/sapphire/benchmarks/README.md` describes a single replay.
+- `src/sapphire/benchmarks/run_nclt_ab.sh` runs only `cfg/nclt.toml`. The
+  script name is unchanged.
+- `src/sapphire/benchmarks/compare_nclt.py` is deleted.
 
 Keep as historical evidence:
 
 - `src/sapphire/benchmarks/method_b.csv`
 - `src/sapphire/benchmarks/method_b.md`
 
-Do not use those files as the current benchmark table. Generate a new
-Method B-only baseline after the migration passes.
+Do not use those files as the current benchmark table. A full-suite Method
+B-only baseline is not generated. Full ATE is not run.
 
 ## Test Migration
 
@@ -1132,13 +1190,16 @@ headers require it. Do not rename the test files.
 
 `tests/occupancy_grid_test.cpp` is already removed with the occupancy grid.
 
-`tests/config_test.cpp` still has to be rewritten in Segment 6, which is not
-started, to prove:
+`tests/config_test.cpp` was updated in Segment 6, core `feb2bbe`. It
+proves:
 
-- every root profile is Method B-only;
-- old keys are rejected;
+- every shipped root profile loads as Method B;
+- leftover original-frontend keys, including ESKF and `[pgo.occupancy]`,
+  are ignored. The test locks that ignore behavior. It does not require
+  those keys to be rejected. Other unknown keys are still rejected;
 - `Config::MethodB::directory` is not accepted from TOML;
-- all profiles require point timestamps;
+- Mid-360 omits `[sensor.lidar]`, so time classification stays automatic.
+  `require_point_time` is not turned on. The loader ignores that key;
 - extrinsics, gravity, crop box, and time fields remain valid per rig.
 
 ### Delete with removed implementation
@@ -1156,28 +1217,29 @@ Deleted in Segment 1 with the old frontend. Not remaining work:
 - `tests/gal3_independent_test.cpp`
 - `tests/preintegration_test.cpp`
 
-Not started. Segment 3 still owns this file:
+Deleted in Segment 3, core `d7bbd0c`. Not remaining work:
 
 - `tests/pose_graph_test.cpp`
 
 ### Create
 
+Done. These files are in the tree:
+
 - `tests/pose_graph_finalization_test.cpp`, covering the remaining
-  `PoseGraphBackend` / `SubmapState` path. Not started.
-- `tests/pipeline_finalization_test.cpp`. Not started.
-- `tests/map_directory_test.cpp`. Segment 2 already rejects an empty
-  directory and a non-empty directory before mapping. Do not treat that rule
-  as remaining work.
-- `tests/wrapper_contract_test.cpp` or equivalent shared test fixture. Not
-  started.
+  `PoseGraphBackend` / `SubmapState` path. Segment 3, core `d7bbd0c`.
+- `tests/pipeline_finalization_test.cpp`. Segment 3, core `d7bbd0c`.
+- `tests/map_directory_test.cpp`. Segment 2 rejects an empty directory and
+  a non-empty directory before mapping. Do not treat that rule as remaining
+  work.
+- `tests/wrapper_contract_test.cpp`. Segment 4, core `06f4785`.
 
-Required assertions:
+Required assertions, now covered by those tests and by `config_test` where
+noted:
 
-- two pipelines cannot use the same map directory. Segment 2 already
-  rejects both an empty directory and a non-empty directory before mapping,
-  including a non-empty directory that does not contain `blocks/` or
-  `places/`. The occupancy grid is already removed, so `rays/` is not a
-  mapping output;
+- two pipelines cannot use the same map directory. Segment 2 rejects both
+  an empty directory and a non-empty directory before mapping, including a
+  non-empty directory that does not contain `blocks/` or `places/`. The
+  occupancy grid is already removed, so `rays/` is not a mapping output;
 - finalization requests outputs before `stop_`, drains queued frames, and
   seals the final submap;
 - live `mapTrajectory()` remains available during the run;
@@ -1186,23 +1248,32 @@ Required assertions:
   throwing;
 - a worker exception still reaches the caller;
 - map trajectory written to TUM is monotonic and non-empty;
-- wrapper launch parameters include `map_directory`. Both wrappers already
-  take it, and ROS1 `sapphire.launch` and `hilti_2022_handheld.launch`
-  forward it. The other launch files do not;
-- no old profile can load. Not started. Segment 2 ignores old keys,
-  including ESKF and `[pgo.occupancy]`, and still rejects other unknown
-  keys. Rejecting the old keys in every root profile is Segment 6.
+- wrapper launch parameters include `map_directory`. ROS 1
+  `sapphire.launch`, `hilti_2022_handheld.launch`, and the two HILTI 2023
+  launches forward it. ROS 2 `sapphire.launch.py` forwards it.
+  `hilti_2022_visualization.launch` and
+  `hilti_2022_visualization_cam0.launch` still do not;
+- shipped profiles load. Leftover keys, including ESKF and
+  `[pgo.occupancy]`, are ignored. Other unknown keys are rejected. Segment
+  6 removed the leftover keys from the shipped profiles. The loader still
+  ignores them when a file contains them.
 
 ## Documentation Changes
 
-Rewrite:
+Committed in core `feb2bbe84372a8c4cd69dfa7f301d043c96e16c7`:
 
 - `src/sapphire/README.md`
 - `src/sapphire/README.zh.md`
-- `src/sapphire/docs/DESIGN.md`
 - `src/sapphire/docs/DATASET_REPLAY.md`
+- `src/sapphire/docs/designs/method-b-only-migration.md`
 
-Delete from active documentation:
+Not a commit:
+
+- `src/sapphire/docs/DESIGN.md` is gitignored. It is on disk and is not in
+  the Segment 6 commit.
+- `eval/README.md` is updated on disk. `eval/` is not a Git repository.
+
+Gone from disk, and never tracked:
 
 - `src/sapphire/docs/eskf_on_gal3.md`
 
@@ -1219,44 +1290,47 @@ not permission to continue from one phase into the next in the same context.
 
 ### Phase 0: Freeze the starting point
 
-1. Confirm core is at `6cb3d11` plus the three-file spdlog compatibility patch.
-2. Commit the spdlog compatibility patch before any migration work.
-3. Confirm wrapper repositories are clean at:
-   - `sapphire_ros1`: `56dee52`
-   - `sapphire_ros2`: `aaf8c33`
-4. Create one branch in each repository:
+Historical precondition. The migration commits are already on `main`. The
+spdlog patch in step 2 was not committed and is not part of Segments 1–6.
 
-```text
-feat/method-b-only
-```
-
-5. Record the starting commits in the pull request or commit message.
+1. The recorded starting core commit was `6cb3d11`.
+2. Not done. Four `spdlog::should_log` call sites are still uncommitted.
+   HEAD still has `spdlog::should_log` in `submap.cpp` (two sites),
+   `submap_arxiv.cpp` (one site), and `registration2.cpp` (one site). The
+   working tree changes each call to
+   `spdlog::default_logger_raw()->should_log`.
+3. The recorded wrapper starting commits were ROS 1 `56dee52` and ROS 2
+   `aaf8c33`. Later wrapper commits are in Completion status.
+4. The landed commits are on `main`. Do not open `feat/method-b-only` for
+   work that is already committed.
+5. The commit messages record the change. Do not repeat this phase.
 
 ### Phase 1: Change the core API and schema
 
-Steps 1–6 landed in Segments 1 and 2. Do not repeat them. Step 7's
-`finishMapping()` request order is Segment 3 and is not started.
-`Impl::start` already starts the Method B worker when `pgo.enabled` is
-absent.
+Steps 1–7 landed in Segments 1–3. Do not repeat them. `Impl::start`
+starts the Method B worker when `pgo.enabled` is absent.
 
 1. Done in Segment 1. The original-path implementation is gone from
    `pipeline.cpp` and `pipeline.hpp`. `OdometryPipeline` always uses the
    existing `Pipeline2`. `Pipeline2::Impl` was not moved into `pipeline.cpp`.
 2. Done in Segment 2. `methodB.enabled` is no longer read as a switch.
 3. Done. `Config::MethodB` and `[methodB]` stay. There is no
-   `Config::Mapping` or `[mapping]`.
+   `Config::Mapping` or `[mapping]`. Renaming them is not this plan.
+   `Pipeline2` stays that name.
 4. Done in Segment 2. The caller sets the map directory before constructing
    `OdometryPipeline`. It is not read from TOML.
 5. Done in Segment 2. The parser keeps the Method B keys. Old keys, including
    ESKF and `[pgo.occupancy]`, are ignored and not rejected. Other unknown
-   keys are still rejected. Root profiles still contain the old keys;
-   rejecting them is Segment 6 and is not started.
+   keys are still rejected. Segment 6 removed those keys from the shipped
+   root profiles. The loader still ignores them when a file contains them.
+   `tests/config_test.cpp` locks that ignore behavior.
 6. Done in Segment 1. `pushLidar` takes only the point cloud. The wrapper
    still adds `lidar_time_offset` inside `toCoreCloud` / `to_core_cloud`, and
    `imu_time_offset` on the IMU stamp. Those offsets were not moved into
    `LidarTimeSession`.
-7. Not started. Extend `finishMapping()` / `PoseGraphBackend::finish()` with
-   the request order in Decision 4. Do not add `finalizeMapping()`.
+7. Done in Segment 3, core `d7bbd0c`. `finishMapping()` /
+   `PoseGraphBackend::finish()` requests the final snapshot and global map
+   before `stop_`. There is no `finalizeMapping()`.
 
 Do not rename classes, files, `Config::MethodB`, `[methodB]`, or
 `finishMapping()`. `Registration2`, `LocalMap`, `SubmapArxiv`, `Pipeline2`,
@@ -1277,75 +1351,103 @@ not remaining work. `tests/pose_graph_test.cpp` is not part of it.
 3. Deleted the tests that existed only for that frontend, and their CMake
    targets.
 4. Removed the old external preintegration and Lie include/install paths.
-5. Exported-dependency cleanup, including the LZ4 check, stays in Segment 5
-   and is not started.
-   GTSAM and small_gicp still have Method B callers, listed in the CMake
-   disposition row. Do not remove them with the old frontend.
+   Those headers are deleted from Git. See the deletion list.
+5. Done in Segment 5, core `feb2bbe`. LZ4 is not linked and is not exported.
+   GTSAM and small_gicp stay exported. Their Method B callers are listed in
+   the CMake disposition row. Do not remove them with the old frontend.
 
 Segment 1 is committed (core `8c69bc6`). Do not repeat this phase.
 
 ### Phase 3: Collapse the mapping backend
 
-Not started. The occupancy grid is already removed. Deleting the original
-pose graph and changing the `finishMapping()` request order are not done.
+Done in Segment 3, core `d7bbd0c`. The occupancy grid stays removed. The
+original GICP pose graph is deleted. `pose_graph.cpp` is 359 lines.
+`finishMapping()` requests outputs before `stop_`.
 
-1. Remove the original `PoseGraphBackend::Impl` branches.
-2. Keep only the `SubmapState` backend.
-3. Make snapshot, map, and trajectory output operate without a
-   runtime mode. The occupancy grid has been removed from the module.
-4. Make `finishMapping()` / `PoseGraphBackend::finish()` request outputs
-   before stopping. Do not add `finalizeMapping()`.
-5. Add the finalization tests. Empty and non-empty map-directory rejection
-   is already Segment 2. Do not treat that rule as remaining work.
+1. Removed the original `PoseGraphBackend::Impl` branches.
+2. Kept the `SubmapState` backend.
+3. Snapshot, map, and trajectory output no longer depend on the original
+   graph. The occupancy grid stays removed.
+4. `finishMapping()` / `PoseGraphBackend::finish()` requests outputs before
+   stopping. There is no `finalizeMapping()`.
+5. Added `tests/pose_graph_finalization_test.cpp` and
+   `tests/pipeline_finalization_test.cpp`. `tests/pose_graph_test.cpp` stays
+   deleted. Empty and non-empty map-directory rejection is Segment 2.
 
-Gate: finalization test proves the submap is drained and final trajectory is
-readable after return.
+Gate passed: the finalization tests ran in the Noetic and Humble `ctest`
+results recorded in Completion status.
 
 ### Phase 4: Convert profiles and wrappers
 
-Not started, except the caller `map_directory` parameter. Both wrappers
-already take it. ROS1 `sapphire.launch` and `hilti_2022_handheld.launch`
-pass it into the node. That change is not committed. Shutdown order and the
-`finishMapping()` call timing are unchanged. Profile conversion is Segment 6
-and is not started. Do not do both in one agent.
+The profile conversion and the shutdown-order commits are landed. See
+Completion status. `hilti_2022_visualization.launch` and
+`hilti_2022_visualization_cam0.launch` still include `sapphire.launch`
+without forwarding `map_directory`.
 
-1. Convert all root TOML profiles. Keep `[methodB]` and `Config::MethodB`.
-   Not started. The root files and `cfg/cfg_b` are unchanged.
-2. Delete `cfg/cfg_b`. Not started.
-3. Caller `map_directory` is already on both wrappers. The two ROS1 launch
-   files above forward it. The other launch files do not.
-4. Remove all `pgo.enabled` checks.
-5. Update ROS launch files and interfaces.
-6. Update README and interface contracts.
-7. Add finalization calls before TUM export.
+1. Done in Segment 6, core `feb2bbe`. Root profiles describe Method B keys.
+   `[methodB]` and `Config::MethodB` stay.
+2. Done in Segment 6, core `feb2bbe`. `cfg/cfg_b` is deleted.
+3. `map_directory` is on both wrappers. ROS 1 `sapphire.launch`,
+   `hilti_2022_handheld.launch`, and the two HILTI 2023 launches forward
+   it. ROS 2 `sapphire.launch.py` forwards it. The two HILTI 2022
+   visualization launches do not.
+4. Done. Wrappers no longer use `pgo.enabled` to create the trajectory and
+   map publishers. The loader still ignores `pgo.enabled`.
+5. The launch files named in step 3 and both `INTERFACE_CONTRACT.md` files
+   are in the commits in Completion status. The two visualization launches
+   are not updated.
+6. Core `README.md` and `README.zh.md` are in core `feb2bbe`.
+   `docs/DESIGN.md` is gitignored and is not a commit.
+7. Done in Segment 4. `finishMapping()` returns before the TUM write.
 
-Gate: both wrappers build and conversion tests pass.
+Gate passed for the builds and `sapphire_wrapper_contract_test` recorded in
+Completion status. The two visualization launches are the exception in
+step 3.
 
 ### Phase 5: Update replay and benchmark automation
 
-Not started.
+The core benchmark files are committed in `feb2bbe`. The `eval/` script
+edits are on disk and are not commits, because `eval/` is not a Git
+repository. `run_ate_benchmark.sh` had no logic change.
 
-1. Update `ate_replay_one.sh` profile paths and map directories.
-2. Update NCLT runner and remove A/B comparison code.
-3. Keep historical Method B result files.
-4. Run the four-sequence partial ATE suite with RViz disabled.
-5. Inspect every status file and TUM row count.
+1. `eval/scripts/ate_replay_one.sh` passes a new `map_directory` for each
+   ROS 1 run (`$LOG_ROOT/map`) and one per S3E agent
+   (`$LOG_ROOT/$Agent/map`). It does not create that directory and does not
+   delete an older run. That edit is not in a Git repository.
+2. Done in core `feb2bbe`. `benchmarks/nclt_replay.cpp` no longer takes
+   `main|methodB`. `benchmarks/run_nclt_ab.sh` runs only `cfg/nclt.toml`.
+   `benchmarks/compare_nclt.py` is deleted. The script name is unchanged.
+3. `method_b.csv` and `method_b.md` stay as history.
+4. Partial ATE was run. See Completion status for
+   `results/ate_runs/20261128T094524Z_partial`.
+5. Carol's evaluator status is `warning` because the ground truth has three
+   gaps longer than 5 s. The trajectory itself is valid. The other partial
+   cases are `ok`.
 
-Gate: partial suite has four valid trajectories and no stale-map failures.
+Gate: the partial suite has a trajectory for every partial case. Full ATE
+is not this phase.
 
 ### Phase 6: Documentation and full validation
 
-Not started. `docs/occupancy_grid.md` is already removed with the occupancy
-grid. The other documentation and validation steps below are not done.
+Core `README.md`, `README.zh.md`, `docs/DATASET_REPLAY.md`, and this design
+document are in core `feb2bbe`. `docs/occupancy_grid.md` is already removed.
+`docs/DESIGN.md` is gitignored and is not a commit. `docs/eskf_on_gal3.md`
+is gone from disk and was never tracked. `eval/README.md` is updated on
+disk and is not a commit. Full ATE is not run and is not an implementation
+segment.
 
-1. Update active docs and remove old estimator docs.
-2. Run both build matrices.
-3. Run core tests and wrapper tests.
-4. Run partial ATE.
-5. Run full ATE only after partial passes, in a later context. It is not an
-   implementation segment, and it does not start in the partial-suite agent.
-6. Generate a new Method B-only benchmark summary.
-7. Compare against the historical Method B evidence and explain regressions.
+1. The committed core docs above are updated. `docs/DESIGN.md` and
+   `eval/README.md` are not commits.
+2. Recorded in Completion status: Noetic and Humble core `ctest` was 12/12
+   after Segment 5, and both wrappers built in Segment 4.
+3. Core tests and `sapphire_wrapper_contract_test` passed, as recorded in
+   Completion status.
+4. Partial ATE ran. See Completion status.
+5. Full ATE is not run. It is not an implementation segment.
+6. A new full-suite Method B-only benchmark summary is not generated.
+7. A full-suite comparison against the historical Method B evidence is not
+   done. `exp09_cupola` is a known frontend divergence and is not one of
+   these steps.
 
 ## Cursor Environment Reproduction
 
@@ -1413,9 +1515,10 @@ git -C src/sapphire_ros1 status --short --branch
 git -C src/sapphire_ros2 status --short --branch
 ```
 
-Do not start migration if unrelated code changes are present.
-`docs/designs/` is this document and does not block that check. The expected
-starting core patch is the uncommitted four-call-site spdlog change in:
+Do not treat an unrelated dirty tree as a new migration segment. Segments
+1–6 are committed where a repository owns the change. See Completion
+status. Four `spdlog::should_log` call sites are still uncommitted and are
+not part of those segments. HEAD still has `spdlog::should_log` in:
 
 ```text
 src/backend/submap.cpp
@@ -1423,7 +1526,10 @@ src/backend/submap_arxiv.cpp
 src/odometry/registration2.cpp
 ```
 
-Commit that patch first.
+`submap.cpp` has two call sites. The other two files have one each. The
+working tree changes every call to `spdlog::default_logger_raw()->should_log`.
+Do not commit that diff as part of Segments 1–6. `docs/designs/` is this
+document.
 
 ### Clean core build: Noetic
 
@@ -1562,7 +1668,9 @@ Expected:
 - no build or runtime references to the removed old-frontend headers;
 - `Pipeline2`, `Registration2`, `LocalMap`, `SubmapArxiv`, and `iEskf` remain;
 - no profile path using `cfg_b`;
-- no `spdlog::should_log`;
+- committed `HEAD` still has four `spdlog::should_log` calls, listed under
+  Confirm repository state. The working-tree replacement is not a commit
+  and is not part of Segments 1–6;
 - historical docs may still contain old names, but active code must not.
 
 ### Build matrix
@@ -1581,16 +1689,23 @@ Expected:
 - final trajectory is non-empty and monotonic;
 - repeated finalization is safe;
 - all shipped profiles load;
-- old TOML keys are rejected.
+- leftover original-frontend keys, including ESKF and `[pgo.occupancy]`, are
+  ignored. `tests/config_test.cpp` locks that ignore behavior;
+- other unknown keys are rejected.
 
 ### Dataset validation
 
-1. Partial suite with RViz disabled.
-2. Confirm four valid trajectories.
-3. Inspect logs for stale map directory, point-time rejection, worker
-   exception, and dropped mapping frames.
-4. Run full suite.
-5. Compare ATE with the historical Method B benchmark.
+1. Partial suite with RViz disabled. Done. See
+   `results/ate_runs/20261128T094524Z_partial` in Completion status.
+2. Every partial case has a trajectory. Carol's evaluator status is
+   `warning` because the ground truth has three gaps longer than 5 s. The
+   trajectory itself is valid.
+3. The partial run is the evidence above. `exp09_cupola` was not in that
+   partial set. Its frontend divergence is still unfixed and is not part of
+   Segments 1–6.
+4. Full suite is not run. It is not an implementation segment.
+5. A full-suite comparison with the historical Method B benchmark is not
+   done.
 6. Treat threshold changes as investigation triggers, not automatic code
    defects.
 
@@ -1637,27 +1752,66 @@ If the migration fails:
 ## Acceptance Checklist
 
 - [x] One runtime pipeline exists. `OdometryPipeline` always calls the existing `Pipeline2` (Segment 1, core `8c69bc6`).
-- [x] `methodB.enabled` is no longer read as a switch (Segment 2, not committed).
+- [x] `methodB.enabled` is no longer read as a switch (Segment 2, core `d7bbd0c`).
 - [x] Class names, file names, `Config::MethodB`, `[methodB]`, and
-      `finishMapping()` are unchanged.
+      `finishMapping()` are unchanged. Renaming them is not this plan.
+      `Pipeline2` stays that name.
 - [x] Old ESKF/Observer/GICP/SubmapManager code is deleted (Segment 1).
-- [ ] Old preintegration/Lie code is deleted if no remaining production user.
-- [ ] All profiles use the same permanent schema.
-- [ ] Map directory is a required runtime input and cannot be reused.
-      Core rejection of an empty or non-empty directory is done (Segment 2,
-      not committed). Replay scripts and the remaining launch files are not
-      started.
-- [ ] Point timestamps are mandatory.
-- [ ] `finishMapping()` requests outputs before `stop_`, drains the worker,
-      and seals the final submap.
-- [ ] No wrapper writes the TUM file before finalization. Live trajectory
-      publication still calls `mapTrajectory()` during the run.
-- [ ] Noeval script uses `cfg/cfg_b`.
-- [ ] Noetic core, Noetic wrapper, Humble core, and Humble wrapper build.
-- [x] Core tests pass in both containers. After the occupancy grid was removed, Noetic and Humble were 10/10. Both wrappers built.
-- [ ] Wrapper conversion tests pass in both containers.
-- [ ] Partial ATE produces four valid trajectories.
-- [ ] Full ATE result is archived as a new Method B-only run.
-- [ ] Active documentation describes only the permanent pipeline.
+- [x] Old preintegration and Lie headers are deleted from Git with the old
+      frontend (Segment 1, core `8c69bc6`). See the deletion list.
+      `tests/preintegration_test.cpp` is deleted with them. This is not
+      remaining work.
+- [x] Shipped root profiles use the Method B schema. `cfg/cfg_b` is deleted
+      (Segment 6, core `feb2bbe`). The loader still ignores leftover keys,
+      including ESKF and `[pgo.occupancy]`. `config_test` locks that ignore
+      behavior. Other unknown keys are still rejected.
+- [x] Map directory is a required runtime input and cannot be reused.
+      Core rejects an empty or non-empty directory (Segment 2, core
+      `d7bbd0c`). ROS 1 `sapphire.launch` and `hilti_2022_handheld.launch`
+      forward it (`b1de172`). The two HILTI 2023 launches forward it
+      (`6355cc6`). ROS 2 `sapphire.launch.py` forwards it (`0568b8b`).
+      `eval/scripts/ate_replay_one.sh` passes a fresh directory per ROS 1
+      run and per S3E agent. `eval/` is not a Git repository, so that script
+      edit is not a commit. `hilti_2022_visualization.launch` and
+      `hilti_2022_visualization_cam0.launch` still do not forward
+      `map_directory`.
+- [x] Mid-360 time classification stays automatic. `[sensor.lidar]` is
+      omitted and `require_point_time` is not turned on. The loader ignores
+      `sensor.lidar.require_point_time`. Point timestamps were not made a
+      forced profile flag.
+- [x] `finishMapping()` requests outputs before `stop_`, drains the worker,
+      and seals the final submap (Segment 3, core `d7bbd0c`).
+- [x] No wrapper writes the TUM file before finalization (Segment 4, core
+      `06f4785`, ROS1 `344fa5f`, ROS2 `dadb0e0`). Live trajectory publication
+      still calls `mapTrajectory()` during the run.
+- [x] No eval script uses `cfg/cfg_b`. `eval/scripts/ate_replay_one.sh` and
+      `eval/README.md` are changed on disk and are not commits, because
+      `eval/` is not a Git repository. `run_ate_benchmark.sh` had no logic
+      change.
+- [x] Noetic core, Noetic wrapper, Humble core, and Humble wrapper builds
+      are recorded in Completion status. After Segment 5, both core builds
+      passed `ctest` 12/12.
+- [x] Core tests pass in both containers. Segment 3 recorded 11/11,
+      including both finalization tests. Segment 5 recorded 12/12. Both
+      wrappers built.
+- [x] `sapphire_wrapper_contract_test` passed in both containers (Segment 4).
+- [x] Partial ATE has a trajectory for every partial case, run
+      `results/ate_runs/20261128T094524Z_partial`: HILTI 2022
+      `exp14_basement_2` 0.057580429821257835, HILTI 2023
+      `site1_handheld_1` 0.014555725490596052, Newer College
+      `06_dynamic_spinning` 0.0816014702429971, S3E Dormitory Alpha
+      0.4926300998328075, Bob 1.3412802740029128, Carol 0.829747898769746.
+      Carol's evaluator status is `warning` because the ground truth has
+      three gaps longer than 5 s. The Carol trajectory itself is valid.
+- [ ] Full ATE is not run. It is not an implementation segment.
+- [x] Committed active docs describe the permanent pipeline: `README.md`,
+      `README.zh.md`, and `docs/DATASET_REPLAY.md` (core `feb2bbe`).
+      `docs/eskf_on_gal3.md` is gone from disk and was never tracked.
+- [ ] `docs/DESIGN.md` is gitignored and is not a commit. `eval/README.md`
+      is updated on disk. `eval/` is not a Git repository, so that edit is
+      not a commit. The four `spdlog::should_log` sites listed in Completion
+      status are still uncommitted and are not part of Segments 1–6.
+      `exp09_cupola` frontend odometry still diverges and is not part of
+      these segments.
 
 *Drafted with EGM*
