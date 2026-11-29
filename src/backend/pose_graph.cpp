@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <exception>
@@ -252,19 +251,18 @@ class PoseGraphBackend::Impl {
       requestSnapshot();
       requestGlobalMap();
     }
-    stop_.store(true, std::memory_order_release);
+    {
+      std::lock_guard lock(wake_mutex_);
+      stop_.store(true, std::memory_order_release);
+    }
     wake_cv_.notify_all();
     if (worker_.joinable()) worker_.join();
     if (submap_error_) std::rethrow_exception(submap_error_);
   }
 
   bool addInertialFrame(InertialFrame&& frame) {
-    if (stop_.load(std::memory_order_acquire) || submap_failed_.load(std::memory_order_acquire) ||
-        !submap_state_->addFrame(std::move(frame))) {
-      return false;
-    }
-    wake_cv_.notify_one();
-    return true;
+    if (submap_failed_.load(std::memory_order_acquire)) return false;
+    return wakeIf([&] { return !stop_.load(std::memory_order_acquire) && submap_state_->addFrame(std::move(frame)); });
   }
 
   void setLiveCorrection(const Isometry3d& correction, double stamp, const Eigen::Vector3d& gravity_odom) {
@@ -284,27 +282,41 @@ class PoseGraphBackend::Impl {
   PoseGraphSnapshot snapshot() const { return submap_state_->snapshot(); }
 
   void requestSnapshot() {
-    if (!stop_.load(std::memory_order_acquire) && submap_state_->requestSnapshot()) wake_cv_.notify_one();
+    wakeIf([&] { return !stop_.load(std::memory_order_acquire) && submap_state_->requestSnapshot(); });
   }
 
   void requestGlobalMap() {
-    if (!stop_.load(std::memory_order_acquire) && submap_state_->requestGlobalMap()) wake_cv_.notify_one();
+    wakeIf([&] { return !stop_.load(std::memory_order_acquire) && submap_state_->requestGlobalMap(); });
   }
 
   PointCloudConstPtr latestGlobalMap() const { return submap_state_->latestGlobalMap(); }
 
  private:
+  // The worker predicate is stop_, a queued frame, or a pending request. update publishes that state
+  // under wake_mutex_; notify_one runs only after the lock is released.
+  template <typename Update>
+  bool wakeIf(Update&& update) {
+    bool ready = false;
+    {
+      std::lock_guard lock(wake_mutex_);
+      ready = std::forward<Update>(update)();
+    }
+    if (ready) wake_cv_.notify_one();
+    return ready;
+  }
+
   void start() { worker_ = std::thread([this] { workerLoop(); }); }
 
   void processSubmaps() {
     auto& submaps = *submap_state_;
     try {
       while (true) {
-        std::unique_lock lock(wake_mutex_);
-        wake_cv_.wait_for(lock, std::chrono::milliseconds(1), [&] {
-          return stop_.load(std::memory_order_acquire) || submaps.hasFrames() || submaps.hasRequests();
-        });
-        lock.unlock();
+        {
+          std::unique_lock lock(wake_mutex_);
+          wake_cv_.wait(lock, [&] {
+            return stop_.load(std::memory_order_acquire) || submaps.hasFrames() || submaps.hasRequests();
+          });
+        }
         submaps.processFrames();
         if (stop_.load(std::memory_order_acquire) && !submaps.hasFrames()) break;
         submaps.processRequests();
