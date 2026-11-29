@@ -1,4 +1,5 @@
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <limits>
@@ -11,6 +12,14 @@
 #include <sapphire/backend/pose_graph.hpp>
 #include <sapphire/backend/submap.hpp>
 #include <sapphire/backend/voxelmap.hpp>
+
+namespace sapphire {
+struct PoseGraphBackendTestAccess {
+  static void correct(PoseGraphBackend& backend, const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity) {
+    backend.setLiveCorrection(transform, stamp, gravity);
+  }
+};
+}  // namespace sapphire
 
 namespace {
 
@@ -122,6 +131,35 @@ void testIllConditionedOdometryChain() {
   }
 }
 
+void testMapGravityUsesAnchoredGraphFrame() {
+  TemporaryDirectory directory;
+  auto config = mappingConfig(directory.path);
+  config.methodB.gravity_aligned_output = true;
+  sapphire::PoseGraphBackend backend(config);
+
+  const Eigen::Vector3d gravity(0.3, -0.1, -9.8);
+  auto initial_graph_from_odom = sapphire::Isometry3d::Identity();
+  initial_graph_from_odom.rotate(Eigen::AngleAxisd(0.05, Eigen::Vector3d::UnitY()));
+  sapphire::PoseGraphBackendTestAccess::correct(backend, initial_graph_from_odom, 1., gravity);
+  const auto map_from_graph = backend.T_map_odom() * initial_graph_from_odom.inverse();
+  const auto aligned_gravity = (backend.T_map_odom().linear() * gravity).normalized().eval();
+  expect(aligned_gravity.isApprox(-Eigen::Vector3d::UnitZ(), 1e-12), "the first gravity estimate defines map vertical");
+
+  auto graph_from_odom = sapphire::Isometry3d::Identity();
+  graph_from_odom.rotate(Eigen::AngleAxisd(0.12, Eigen::Vector3d::UnitX()));
+  graph_from_odom.translation() = Eigen::Vector3d(0.1, 0.3, -0.2);
+  sapphire::PoseGraphBackendTestAccess::correct(backend, graph_from_odom, 2., gravity);
+  const auto corrected = map_from_graph * graph_from_odom;
+  expect(backend.T_map_odom().isApprox(corrected, 1e-12), "a revisit alone does not rotate map vertical");
+
+  const Eigen::Vector3d new_gravity(-0.4, 0.2, -9.8);
+  sapphire::PoseGraphBackendTestAccess::correct(backend, graph_from_odom, 3., new_gravity);
+  const auto expected_gravity = (gravity + (1. - std::exp(-1.)) * (new_gravity - gravity)).normalized().eval();
+  const auto new_map_from_graph = backend.T_map_odom() * graph_from_odom.inverse();
+  const auto new_vertical = (new_map_from_graph.linear() * initial_graph_from_odom.linear() * expected_gravity).eval();
+  expect(new_vertical.isApprox(-Eigen::Vector3d::UnitZ(), 1e-12), "the anchored map still follows gravity convergence");
+}
+
 void testWorkerExceptionReachesCaller() {
   TemporaryDirectory directory;
   auto backend = std::make_unique<sapphire::PoseGraphBackend>(mappingConfig(directory.path));
@@ -150,6 +188,7 @@ void testWorkerExceptionReachesCaller() {
 int main() {
   testQueuedFramesDrainAndSeal();
   testIllConditionedOdometryChain();
+  testMapGravityUsesAnchoredGraphFrame();
   testWorkerExceptionReachesCaller();
   std::cout << "All pose graph finalization tests passed\n";
   return EXIT_SUCCESS;

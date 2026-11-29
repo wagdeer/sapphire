@@ -93,6 +93,7 @@ class PoseGraphBackend {
 
  private:
   friend class Pipeline;
+  friend struct PoseGraphBackendTestAccess;
   void setLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom);
   RevisitExchange& revisitExchange();
   LocalPlaneExchange& localPlanes();

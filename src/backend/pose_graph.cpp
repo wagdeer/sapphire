@@ -56,12 +56,13 @@ class PoseGraphBackend::Impl {
         gravity_ += weight * (gravity_odom - gravity_);
       } else {
         gravity_ = gravity_odom;
+        graph_from_initial_odom_ = correction.linear();
       }
       gravity_stamp_ = stamp;
 
-      // The solver and tracking maps keep their working frames. A single
-      // rigid change of basis gives every public view a gravity-aligned Z.
-      const Eigen::Vector3d gravity_graph = correction.linear() * gravity_;
+      // Express gravity in the anchored graph frame.
+      // Revisit corrections update graph_from_odom independently.
+      const Eigen::Vector3d gravity_graph = graph_from_initial_odom_ * gravity_;
       correction_.map_from_graph.linear() =
           Eigen::Quaterniond::FromTwoVectors(gravity_graph, -Eigen::Vector3d::UnitZ()).toRotationMatrix();
     }
@@ -218,6 +219,7 @@ class PoseGraphBackend::Impl {
     CorrectionFrames correction_;
     Eigen::Vector3d gravity_ = Eigen::Vector3d::Zero();
     std::optional<double> gravity_stamp_;
+    Eigen::Matrix3d graph_from_initial_odom_ = Eigen::Matrix3d::Identity();
     std::shared_ptr<const Solution> solution_;
     std::shared_ptr<const PoseGraphSnapshot> snapshot_;
     std::array<InertialFrame, 32> queue_;
