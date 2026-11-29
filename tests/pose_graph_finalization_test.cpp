@@ -55,28 +55,11 @@ sapphire::OdomFrameSample sampleAt(double stamp, double x) {
   return sample;
 }
 
-}  // namespace
-
-namespace sapphire {
-
-class PoseGraphFinalizationTest {
- public:
-  static std::unique_ptr<PoseGraphBackend> open(const Config& config) {
-    return std::unique_ptr<PoseGraphBackend>(new PoseGraphBackend(config));
-  }
-
-  static bool submit(PoseGraphBackend& backend, InertialFrame frame) { return backend.addInertialFrame(std::move(frame)); }
-};
-
-}  // namespace sapphire
-
-namespace {
-
 void testQueuedFramesDrainAndSeal() {
   TemporaryDirectory directory;
-  auto backend = sapphire::PoseGraphFinalizationTest::open(mappingConfig(directory.path));
-  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(1.0, 0.0)), "the first mapping frame is queued");
-  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(2.0, 1.0)), "the second mapping frame is queued");
+  auto backend = std::make_unique<sapphire::PoseGraphBackend>(mappingConfig(directory.path));
+  expect(backend->addInertialFrame(frameAt(1.0, 0.0)), "the first mapping frame is queued");
+  expect(backend->addInertialFrame(frameAt(2.0, 1.0)), "the second mapping frame is queued");
   backend->recordOdometrySample(sampleAt(1.0, 0.0));
   backend->recordOdometrySample(sampleAt(1.5, 0.5));
 
@@ -111,8 +94,8 @@ void testQueuedFramesDrainAndSeal() {
 
 void testWorkerExceptionReachesCaller() {
   TemporaryDirectory directory;
-  auto backend = sapphire::PoseGraphFinalizationTest::open(mappingConfig(directory.path));
-  expect(sapphire::PoseGraphFinalizationTest::submit(*backend, frameAt(std::numeric_limits<double>::quiet_NaN(), 0.0)),
+  auto backend = std::make_unique<sapphire::PoseGraphBackend>(mappingConfig(directory.path));
+  expect(backend->addInertialFrame(frameAt(std::numeric_limits<double>::quiet_NaN(), 0.0)),
          "an invalid frame is still queued for the worker");
 
   bool first = false;

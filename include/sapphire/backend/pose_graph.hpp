@@ -10,7 +10,6 @@ namespace sapphire {
 class RevisitExchange;
 class LocalPlaneExchange;
 struct InertialFrame;
-class PoseGraphFinalizationTest;
 
 struct PoseGraphStats {
   size_t keyframes = 0;
@@ -49,10 +48,15 @@ struct PoseGraphSnapshot {
 /// are replayed from the keyframe that owned each stamp.
 class PoseGraphBackend {
  public:
+  explicit PoseGraphBackend(const Config& config);
   ~PoseGraphBackend();
 
   PoseGraphBackend(const PoseGraphBackend&) = delete;
   PoseGraphBackend& operator=(const PoseGraphBackend&) = delete;
+
+  /// Queue one mapping frame for the backend worker. Returns false when the
+  /// worker has already failed or stopped, or when the frame queue is full.
+  bool addInertialFrame(InertialFrame frame);
 
   /// After the last sensor callback, seal the open submap and join the worker.
   /// Requests the final snapshot and global map before the worker is stopped.
@@ -89,9 +93,6 @@ class PoseGraphBackend {
 
  private:
   friend class OdometryPipeline;
-  friend class PoseGraphFinalizationTest;
-  explicit PoseGraphBackend(const Config& config);
-  bool addInertialFrame(InertialFrame frame);
   void setLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom);
   RevisitExchange& revisitExchange();
   LocalPlaneExchange& localPlanes();
