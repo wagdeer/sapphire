@@ -5,13 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
-#include <functional>
 #include <iostream>
 #include <istream>
 #include <limits>
 #include <ostream>
 #include <stdexcept>
-#include <thread>
+#include <tbb/task_group.h>
 #include <unordered_map>
 
 namespace sapphire {
@@ -895,10 +894,10 @@ class VoxelBundleOptimizer {
     if (g_size < tthd_num) tthd_num = 1;
     double part = 1.0 * g_size / tthd_num;
 
-    std::vector<std::thread *> mthreads(tthd_num);
-    for (int i = 1; i < tthd_num; i++)
-      mthreads[i] = new std::thread(&VoxelLidarFactors::acc_evaluate2, &voxhess, std::cref(x_stats), part * i, part * (i + 1), std::ref(hessians[i]),
-                                    std::ref(jacobins[i]), std::ref(resis[i]));
+    tbb::task_group group;
+    for (int i = 1; i < tthd_num; i++) {
+      group.run([&, i] { voxhess.acc_evaluate2(x_stats, part * i, part * (i + 1), hessians[i], jacobins[i], resis[i]); });
+    }
 
     Eigen::MatrixXd jtj(2 * kInertialDimension, 2 * kInertialDimension);
     Eigen::VectorXd gg(2 * kInertialDimension);
@@ -915,14 +914,12 @@ class VoxelBundleOptimizer {
     JacT *= kImuFactorWeight;
     residual *= (kImuFactorWeight * 0.5);
 
+    voxhess.acc_evaluate2(x_stats, 0, part, hessians[0], jacobins[0], resis[0]);
+    group.wait();
+
     for (int i = 0; i < tthd_num; i++) {
-      if (i != 0)
-        mthreads[i]->join();
-      else
-        voxhess.acc_evaluate2(x_stats, 0, part, hessians[0], jacobins[0], resis[0]);
       hess_plus(Hess, JacT, hessians[i], jacobins[i]);
       residual += resis[i];
-      delete mthreads[i];
     }
 
     return residual;
@@ -940,27 +937,24 @@ class VoxelBundleOptimizer {
     if (g_size < thd_num) {
       thd_num = 1;
     }
-    std::vector<std::thread *> mthreads(thd_num, nullptr);
     double part = 1.0 * g_size / thd_num;
+    tbb::task_group group;
     if (update_voxels) {
-      for (int i = 1; i < thd_num; i++)
-        mthreads[i] = new std::thread(&VoxelLidarFactors::evaluate_only_residual, &voxhess, std::cref(x_stats), part * i, part * (i + 1),
-                                      std::ref(residuals[i]));
+      for (int i = 1; i < thd_num; i++) {
+        group.run([&, i] { voxhess.evaluate_only_residual(x_stats, part * i, part * (i + 1), residuals[i]); });
+      }
     }
 
     for (int i = 0; i < win_size - 1; i++) residual1 += imus_factor[i]->give_evaluate(x_stats[i], x_stats[i + 1], jtj, gg, false);
     residual1 *= (kImuFactorWeight * 0.5);
 
-    for (int i = 0; i < thd_num; i++) {
-      if (!update_voxels) {
-        residuals[i] = voxhess.cached_residual(part * i, part * (i + 1));
-      } else if (i != 0) {
-        mthreads[i]->join();
-        delete mthreads[i];
-      } else
-        voxhess.evaluate_only_residual(x_stats, part * i, part * (i + 1), residuals[i]);
-      residual2 += residuals[i];
+    if (!update_voxels) {
+      for (int i = 0; i < thd_num; i++) residuals[i] = voxhess.cached_residual(part * i, part * (i + 1));
+    } else {
+      voxhess.evaluate_only_residual(x_stats, part * 0, part * 1, residuals[0]);
+      group.wait();
     }
+    for (int i = 0; i < thd_num; i++) residual2 += residuals[i];
 
     return (residual1 + residual2);
   }
