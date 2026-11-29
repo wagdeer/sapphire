@@ -10,14 +10,14 @@
 
 namespace sapphire {
 
-/// OdometryPipeline — public LiDAR-inertial odometry API.
+/// Pipeline — public LiDAR-inertial odometry API.
 ///
 /// The implementation lives in this class. Scan time comes from point timestamps.
 /// Zero ROS dependency, pure C++17 + Eigen.
-class OdometryPipeline {
+class Pipeline {
  public:
-  explicit OdometryPipeline(const Config& config);
-  ~OdometryPipeline();
+  explicit Pipeline(const Config& config);
+  ~Pipeline();
 
   /// Whether initialization has completed.
   bool initialized() const;

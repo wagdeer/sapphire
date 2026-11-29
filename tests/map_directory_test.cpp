@@ -39,7 +39,7 @@ void testEmptyDirectoryIsRejected() {
   config.methodB.map_directory.clear();
   bool threw = false;
   try {
-    sapphire::OdometryPipeline pipeline(config);
+    sapphire::Pipeline pipeline(config);
   } catch (const std::invalid_argument&) {
     threw = true;
   }
@@ -52,7 +52,7 @@ void testNonEmptyDirectoryWithoutBlocksIsRejected() {
   std::ofstream(directory.path / "note.txt") << "keep";
   bool threw = false;
   try {
-    sapphire::OdometryPipeline pipeline(mappingConfig(directory.path));
+    sapphire::Pipeline pipeline(mappingConfig(directory.path));
   } catch (const std::runtime_error& error) {
     threw = true;
     expect(std::string(error.what()).find("not empty") != std::string::npos, "the rejection names a non-empty directory");
@@ -64,12 +64,12 @@ void testNonEmptyDirectoryWithoutBlocksIsRejected() {
 
 void testSecondPipelineCannotReuseTheDirectory() {
   TemporaryDirectory directory;
-  sapphire::OdometryPipeline first(mappingConfig(directory.path));
+  sapphire::Pipeline first(mappingConfig(directory.path));
   expect(std::filesystem::is_directory(directory.path / "blocks"), "the first pipeline creates blocks/");
   expect(std::filesystem::is_directory(directory.path / "places"), "the first pipeline creates places/");
   bool threw = false;
   try {
-    sapphire::OdometryPipeline second(mappingConfig(directory.path));
+    sapphire::Pipeline second(mappingConfig(directory.path));
   } catch (const std::runtime_error&) {
     threw = true;
   }
@@ -88,7 +88,7 @@ int threadCount() {
 void testWorkerStartsWithoutPgoEnabled() {
   TemporaryDirectory directory;
   const int before = threadCount();
-  sapphire::OdometryPipeline pipeline(mappingConfig(directory.path));
+  sapphire::Pipeline pipeline(mappingConfig(directory.path));
   expect(threadCount() > before, "the mapping worker starts without pgo.enabled");
   expect(std::filesystem::is_directory(directory.path / "blocks"), "mapping starts in the caller-supplied directory");
 }

@@ -92,7 +92,7 @@ class PoseGraphBackend {
   PointCloudConstPtr latestGlobalMap() const;
 
  private:
-  friend class OdometryPipeline;
+  friend class Pipeline;
   void setLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom);
   RevisitExchange& revisitExchange();
   LocalPlaneExchange& localPlanes();

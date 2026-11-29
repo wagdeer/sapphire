@@ -42,7 +42,7 @@ int main() {
   config.methodB.enabled = true;
   config.methodB.map_directory = map.path.string();
   config.imu.init.gravity_mag = 9.8;
-  sapphire::OdometryPipeline pipeline(config);
+  sapphire::Pipeline pipeline(config);
   std::size_t tracked = 0;
   int imu_index = 0;
   double last_imu = 0.;

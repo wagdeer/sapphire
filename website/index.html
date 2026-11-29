@@ -540,7 +540,7 @@
 <span class="code-keyword">#include</span> <span class="code-string">&lt;sapphire/system/pipeline.hpp&gt;</span>
 
 <span class="code-keyword">auto</span> config = sapphire::loadConfig(<span class="code-string">"cfg/mid360.toml"</span>);
-sapphire::OdometryPipeline pipeline(config);
+sapphire::Pipeline pipeline(config);
 
 pipeline.pushImu(imu_sample);
 pipeline.pushLidar(stamp, lidar_scan);

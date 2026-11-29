@@ -52,7 +52,7 @@ void testFinishMappingSealsAndCanRepeat() {
   sapphire::Config config;
   config.methodB.map_directory = directory.path.string();
   config.imu.init.gravity_mag = 9.8;
-  sapphire::OdometryPipeline pipeline(config);
+  sapphire::Pipeline pipeline(config);
 
   int imu_index = 0;
   double last_imu = 0.;

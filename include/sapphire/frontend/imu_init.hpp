@@ -5,7 +5,7 @@
 
 namespace sapphire {
 
-/// Result shape returned by OdometryPipeline::imuInitResult().
+/// Result shape returned by Pipeline::imuInitResult().
 /// The frontend fills it from the filter after initializeFilter.
 /// Method B does not construct an ImuInitializer.
 class ImuInitializer {

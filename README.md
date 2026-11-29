@@ -1,12 +1,12 @@
 # Sapphire
 
-LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `OdometryPipeline` runs this frontend itself: point-to-plane registration on a rolling voxel map, `iEskf`, and asynchronous submap bundle adjustment.
+LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `Pipeline` runs this frontend itself: point-to-plane registration on a rolling voxel map, `iEskf`, and asynchronous submap bundle adjustment.
 
 [中文说明](README.zh.md)
 
 ## Configuration
 
-Load one profile from `cfg/` and pass it to `sapphire::OdometryPipeline`. Names stay `[methodB]` and `Config::MethodB`. `methodB.enabled` is not a switch. Set `methodB.map_directory` in code, after `loadConfig` and before the constructor, to a directory that does not exist yet. An empty path is rejected, and so is a directory that already exists and is not empty. The field is not read from TOML.
+Load one profile from `cfg/` and pass it to `sapphire::Pipeline`. Names stay `[methodB]` and `Config::MethodB`. `methodB.enabled` is not a switch. Set `methodB.map_directory` in code, after `loadConfig` and before the constructor, to a directory that does not exist yet. An empty path is rejected, and so is a directory that already exists and is not empty. The field is not read from TOML.
 
 `odometry.voxel_size` downsamples the deskewed scan. `odometry.crop_box` removes the body return. `methodB.max_range_m` is the optional frontend cutoff; zero disables it. `methodB.map_range_m` is the sealed-submap range. `pgo.map_voxel_size` is the global-map leaf. After stopping sensor input, call `finishMapping()` before reading the final trajectory or map.
 

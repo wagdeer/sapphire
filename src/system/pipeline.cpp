@@ -48,9 +48,9 @@ Isometry3d imuPose(const Eigen::Matrix3f& rotation, const Eigen::Vector3f& posit
 
 }  // namespace
 
-class OdometryPipeline::Impl {
+class Pipeline::Impl {
  public:
-  Impl(OdometryPipeline& pipeline, const Config& config, PoseGraphBackend& backend, RevisitExchange& exchange, LocalPlaneExchange& local_planes)
+  Impl(Pipeline& pipeline, const Config& config, PoseGraphBackend& backend, RevisitExchange& exchange, LocalPlaneExchange& local_planes)
       : pipeline_(pipeline), config_(config), backend_(backend), registration_(config, exchange, local_planes) {}
 
   void pushImu(const ImuData& imu) {
@@ -73,7 +73,7 @@ class OdometryPipeline::Impl {
     if (scan.lidar.pc->empty() || (last_scan_stamp_ && end <= *last_scan_stamp_)) return;
     {
       std::unique_lock lock(imu_mutex_);
-      if (!imu_ready_.wait_for(lock, OdometryPipeline::kImuCoverageWait, [&] { return !imu_.empty() && imu_.back().stamp >= end; })) return;
+      if (!imu_ready_.wait_for(lock, Pipeline::kImuCoverageWait, [&] { return !imu_.empty() && imu_.back().stamp >= end; })) return;
       // Select this scan's window without consuming the bracketing sample.
       const auto after_end = firstImuAfter(imu_, end);
       const auto first = last_scan_imu_ ? firstImuAfter(imu_, last_scan_imu_->stamp) : imu_.cbegin();
@@ -152,7 +152,7 @@ class OdometryPipeline::Impl {
     }
   }
 
-  OdometryPipeline& pipeline_;
+  Pipeline& pipeline_;
   const Config config_;
   PoseGraphBackend& backend_;
   Registration registration_;
@@ -201,35 +201,35 @@ class OdometryPipeline::Impl {
   std::optional<Eigen::Vector3d> mapping_gravity_;
 };
 
-OdometryPipeline::OdometryPipeline(const Config& config)
+Pipeline::Pipeline(const Config& config)
     : pgo_backend_((requireFreshMapDirectory(config.methodB.map_directory), config)),
       impl_(std::make_unique<Impl>(*this, config, pgo_backend_, pgo_backend_.revisitExchange(), pgo_backend_.localPlanes())) {
   spdlog::info("[pipeline] ready: methodB");
 }
 
-OdometryPipeline::~OdometryPipeline() = default;
+Pipeline::~Pipeline() = default;
 
-bool OdometryPipeline::submitInertialFrame(InertialFrame&& frame) { return pgo_backend_.addInertialFrame(std::move(frame)); }
+bool Pipeline::submitInertialFrame(InertialFrame&& frame) { return pgo_backend_.addInertialFrame(std::move(frame)); }
 
-void OdometryPipeline::publishLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom) {
+void Pipeline::publishLiveCorrection(const Isometry3d& transform, double stamp, const Eigen::Vector3d& gravity_odom) {
   pgo_backend_.setLiveCorrection(transform, stamp, gravity_odom);
 }
 
-bool OdometryPipeline::initialized() const { return impl_->initialized_.load(std::memory_order_acquire); }
+bool Pipeline::initialized() const { return impl_->initialized_.load(std::memory_order_acquire); }
 
-const ImuInitializer::Result& OdometryPipeline::imuInitResult() const {
+const ImuInitializer::Result& Pipeline::imuInitResult() const {
   if (!initialized()) throw std::logic_error("IMU initialization is incomplete");
   return impl_->init_result_;
 }
 
-size_t OdometryPipeline::keyframeCount() const { return pgo_backend_.stats().keyframes; }
+size_t Pipeline::keyframeCount() const { return pgo_backend_.stats().keyframes; }
 
-size_t OdometryPipeline::submapTargetRevision() const {
+size_t Pipeline::submapTargetRevision() const {
   std::lock_guard lock(impl_->output_mutex_);
   return impl_->map_revision_;
 }
 
-OdometryResult OdometryPipeline::latestResult() const {
+OdometryResult Pipeline::latestResult() const {
   OdomFrameSample sample;
   {
     std::lock_guard lock(impl_->output_mutex_);
@@ -238,7 +238,7 @@ OdometryResult OdometryPipeline::latestResult() const {
   return applyGlobalCorrection(sample, pgo_backend_.T_map_odom());
 }
 
-PointCloudConstPtr OdometryPipeline::latestDeskewed() const {
+PointCloudConstPtr Pipeline::latestDeskewed() const {
   const Isometry3d T_map_odom = pgo_backend_.T_map_odom();
   PointCloudConstPtr body;
   Isometry3d pose;
@@ -253,7 +253,7 @@ PointCloudConstPtr OdometryPipeline::latestDeskewed() const {
   return cloud;
 }
 
-std::optional<OdometryResult> OdometryPipeline::latestPropagatedResult() const {
+std::optional<OdometryResult> Pipeline::latestPropagatedResult() const {
   std::optional<OdomFrameSample> sample;
   {
     std::lock_guard lock(impl_->imu_mutex_);
@@ -263,18 +263,18 @@ std::optional<OdometryResult> OdometryPipeline::latestPropagatedResult() const {
   return applyGlobalCorrection(*sample, pgo_backend_.T_map_odom());
 }
 
-Eigen::Vector3d OdometryPipeline::accelBias() const {
+Eigen::Vector3d Pipeline::accelBias() const {
   std::lock_guard lock(impl_->output_mutex_);
   return impl_->accel_bias_;
 }
 
-Eigen::Vector3d OdometryPipeline::gyroBias() const {
+Eigen::Vector3d Pipeline::gyroBias() const {
   std::lock_guard lock(impl_->output_mutex_);
   return impl_->gyro_bias_;
 }
 
-void OdometryPipeline::pushLidar(const PointCloudConstPtr& points) { impl_->pushLidar(points); }
+void Pipeline::pushLidar(const PointCloudConstPtr& points) { impl_->pushLidar(points); }
 
-void OdometryPipeline::pushImu(const ImuData& imu) { impl_->pushImu(imu); }
+void Pipeline::pushImu(const ImuData& imu) { impl_->pushImu(imu); }
 
 }  // namespace sapphire

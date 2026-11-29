@@ -1,6 +1,6 @@
 # Sapphire
 
-激光-惯性里程计。核心库是 C++17，不依赖 ROS。`OdometryPipeline` 自己运行这套前端：滚动体素地图上的点到平面配准、`iEskf`，以及异步子图光束平差。
+激光-惯性里程计。核心库是 C++17，不依赖 ROS。`Pipeline` 自己运行这套前端：滚动体素地图上的点到平面配准、`iEskf`，以及异步子图光束平差。
 
 [English](README.md)
 
@@ -118,7 +118,7 @@ MIT.
 
 ## 配置
 
-从 `cfg/` 载入一份传感器配置，传给 `sapphire::OdometryPipeline`。名字保持 `[methodB]` 和 `Config::MethodB`。`methodB.enabled` 不是开关。`methodB.map_directory` 在 `loadConfig` 之后、构造函数之前由调用方设置，指向一个尚不存在的目录。空路径会被拒绝，已经存在且非空的目录也会被拒绝。这个字段不从 TOML 读取。
+从 `cfg/` 载入一份传感器配置，传给 `sapphire::Pipeline`。名字保持 `[methodB]` 和 `Config::MethodB`。`methodB.enabled` 不是开关。`methodB.map_directory` 在 `loadConfig` 之后、构造函数之前由调用方设置，指向一个尚不存在的目录。空路径会被拒绝，已经存在且非空的目录也会被拒绝。这个字段不从 TOML 读取。
 
 `odometry.voxel_size` 下采样去畸变后的扫描。`odometry.crop_box` 去掉机体回波。`methodB.max_range_m` 是前端可选的远距上限，0 表示关闭。`methodB.map_range_m` 是封存子图的取点范围。`pgo.map_voxel_size` 是全局地图的体素。停止送入传感器数据后调用 `finishMapping()`，再读取最终轨迹或地图。
 
