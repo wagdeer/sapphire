@@ -924,10 +924,10 @@ Those files were deleted from Git in Segment 1.
 ### Keep unchanged except includes
 
 - `src/sapphire/include/sapphire/benchmarks/nclt_input.hpp`
-- `src/sapphire/external/tsl/robin_growth_policy.h`
-- `src/sapphire/external/tsl/robin_hash.h`
-- `src/sapphire/external/tsl/robin_hood.h`
-- `src/sapphire/external/tsl/robin_map.h`
+- `src/sapphire/external/tsl/robin_growth_policy.h` — Removed later with the Robin Hood headers. Not current repository content.
+- `src/sapphire/external/tsl/robin_hash.h` — Removed later with the Robin Hood headers. Not current repository content.
+- `src/sapphire/external/tsl/robin_hood.h` — Removed later with the Robin Hood headers. Not current repository content.
+- `src/sapphire/external/tsl/robin_map.h` — Removed later with the Robin Hood headers. Not current repository content.
 - `src/sapphire/licenses/NOTICE.md`
 - `src/sapphire/licenses/lidar-frontend-GPL-3.0.txt`
 - `src/sapphire/licenses/voxel-bundle-GPL-2.0.txt`

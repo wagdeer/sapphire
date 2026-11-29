@@ -82,7 +82,7 @@ ROS1、ROS2、NCLT 和现有测试继续构造 `OdometryPipeline`。公开方法
 | `utils.hpp` 注释 `Group2` | 查找表分组 | 不动 |
 | `ieskf.hpp` 里 `STATE_DOF` 注释中的 `g_2` | 状态分量名字，类型本身不是后缀 2 类 | 不动 |
 | `hilti_2022`、`exp*_2`、`site2_*`、`S3E_*_2`，以及 `docs/benchmarks/` 里带这些序列名的图 | 数据集和序列名 | 不动 |
-| `external/tsl/robin_hash.h` 的模板参数 `K2` | 第三方头 | 不动 |
+| `external/tsl/robin_hash.h` 的模板参数 `K2` | 第三方头，已随 Robin Hood 依赖删除，不在仓库里 | 当时不改名；文件现已删除 |
 | `licenses/voxel-bundle-GPL-2.0.txt` | 许可证文件名里的版本号 | 不动 |
 | `friend class PoseGraphFinalizationTest` | 收尾测试访问私有后端，类名不以 2 结尾 | 保留 |
 
