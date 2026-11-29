@@ -16,7 +16,7 @@
 
 #include <Eigen/Core>
 
-#include "tsl/robin_map.h"
+#include "ankerl/unordered_dense.h"
 #include <sapphire/common/utils.hpp>
 
 
@@ -252,7 +252,7 @@ private:
   using DATA_ITER = typename DATA_LIST::iterator;
 
   DATA_LIST data_;
-  tsl::robin_map<KEY, DATA_ITER, HASH_VEC> grids_;
+  ankerl::unordered_dense::map<KEY, DATA_ITER, HASH_VEC> grids_;
 
   std::vector<uint8_t*> flat_search_ptrs_;
   int group_idx_max_;

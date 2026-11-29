@@ -6,13 +6,12 @@
 #include <cstdint>
 #include <iosfwd>
 #include <memory>
-#include <memory_resource>
 #include <optional>
 #include <sapphire/common/types.hpp>
 #include <sapphire/common/utils.hpp>
 #include <vector>
 
-#include "tsl/robin_map.h"
+#include "ankerl/unordered_dense.h"
 
 namespace sapphire {
 constexpr float leaf = 1.0f;
@@ -78,21 +77,7 @@ struct GaussianVoxelMap {
     GaussianSupport gaussian;
   };
 
-  class IndexMemory : public std::pmr::memory_resource {
-   public:
-    std::size_t bytes() const { return bytes_; }
-
-   private:
-    void* do_allocate(std::size_t bytes, std::size_t alignment) override;
-    void do_deallocate(void* p, std::size_t bytes, std::size_t alignment) override;
-    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override { return this == &other; }
-    std::size_t bytes_ = 0;
-  };
-
-  using IndexValue = std::pair<VoxelKey, std::uint32_t>;
-  using Allocator = std::pmr::polymorphic_allocator<IndexValue>;
-  IndexMemory index_memory_;
-  tsl::robin_map<VoxelKey, std::uint32_t, VoxelKeyHash, std::equal_to<VoxelKey>, Allocator> index_{Allocator(&index_memory_)};
+  ankerl::unordered_dense::map<VoxelKey, std::uint32_t, VoxelKeyHash> index_;
   std::vector<VoxelPlane> planes_;
   std::vector<Geometry> geometry_;
 };

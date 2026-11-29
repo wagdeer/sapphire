@@ -183,6 +183,16 @@ if(BUILD_TESTING)
         NAME sapphire_voxel_filter_test
         COMMAND sapphire_voxel_filter_test
     )
+
+    add_executable(sapphire_hash_map_contract_test tests/hash_map_contract_test.cpp)
+    target_link_libraries(sapphire_hash_map_contract_test PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_hash_map_contract_test)
+    add_test(NAME sapphire_hash_map_contract_test COMMAND sapphire_hash_map_contract_test)
+
+    add_executable(sapphire_hash_map_compare_bench tests/hash_map_compare_bench.cpp)
+    target_link_libraries(sapphire_hash_map_compare_bench PRIVATE sapphire)
+    sapphire_enable_release_ipo(sapphire_hash_map_compare_bench)
+    add_test(NAME sapphire_hash_map_compare_bench COMMAND sapphire_hash_map_compare_bench)
 endif()
 
 # Install
@@ -198,8 +208,8 @@ write_basic_package_version_file(
 install(TARGETS sapphire EXPORT sapphireTargets)
 install(DIRECTORY include/ DESTINATION include
     PATTERN "testing" EXCLUDE)
-install(DIRECTORY external/tsl/
-    DESTINATION include/sapphire/external/tsl
+install(DIRECTORY external/ankerl/
+    DESTINATION include/sapphire/external/ankerl
     FILES_MATCHING PATTERN "*.h")
 install(DIRECTORY cfg/ DESTINATION share/sapphire/cfg)
 install(DIRECTORY licenses/ DESTINATION share/sapphire/licenses)

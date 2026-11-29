@@ -6,7 +6,7 @@
 #include <sapphire/frontend/localmap.hpp>
 #include <sapphire/common/voxel_filter.hpp>
 
-#include "tsl/robin_hood.h"
+#include "ankerl/unordered_dense.h"
 
 namespace sapphire {
 
@@ -70,7 +70,7 @@ class Registration {
    private:
     float voxel_size_;
     float inv_voxel_size_;
-    robin_hood::unordered_flat_map<std::size_t, std::size_t> voxel_map_;
+    ankerl::unordered_dense::map<std::size_t, std::size_t> voxel_map_;
     std::vector<Point, Eigen::aligned_allocator<Point>> points_;
     std::vector<float> dist2_;
     const Eigen::Vector3i offset_ = Eigen::Vector3i(1000, 1000, 1000);

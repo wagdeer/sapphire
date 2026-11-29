@@ -51,17 +51,6 @@ bool supported(const VoxelPlane& plane, const Eigen::Vector3f& point) {
   return std::abs(normal) <= .18f && offset.squaredNorm() - normal * normal <= plane.radius * plane.radius;
 }
 
-void* GaussianVoxelMap::IndexMemory::do_allocate(std::size_t bytes, std::size_t alignment) {
-  void* memory = std::pmr::new_delete_resource()->allocate(bytes, alignment);
-  bytes_ += bytes;
-  return memory;
-}
-
-void GaussianVoxelMap::IndexMemory::do_deallocate(void* p, std::size_t bytes, std::size_t alignment) {
-  std::pmr::new_delete_resource()->deallocate(p, bytes, alignment);
-  bytes_ -= bytes;
-}
-
 void GaussianVoxelMap::reserve(std::size_t count) {
   index_.reserve(count);
   planes_.reserve(count);
@@ -88,7 +77,9 @@ bool GaussianVoxelMap::insert(const VoxelKey& cell, const FittedVoxel& voxel) {
 }
 
 std::size_t GaussianVoxelMap::residentBytes() const {
-  return sizeof(GaussianVoxelMap) + index_memory_.bytes() + planes_.capacity() * sizeof(VoxelPlane) + geometry_.capacity() * sizeof(Geometry);
+  const std::size_t index_storage =
+      index_.index_bytes() + index_.values().capacity() * sizeof(decltype(index_)::value_type);
+  return sizeof(GaussianVoxelMap) + index_storage + planes_.capacity() * sizeof(VoxelPlane) + geometry_.capacity() * sizeof(Geometry);
 }
 
 std::uint64_t GaussianVoxelMap::supportedPoints() const {
