@@ -29,10 +29,14 @@ Baseline: 当前工作树，HEAD 4440a52cb1ff93105fb203162e7f80e276c889bb。git 
 - 测试只读源码，未执行，也没有跑线程消毒器。
 - 同一线程在 `pushLidar` 返回之后调用 `finishMapping`：`tail_` 的 release 先于 `stop_` 的 release。工作线程退出前要先 acquire 到 `stop_` 为真，再由 `hasFrames()` acquire 读 `tail_`。这时能看见已经入队的帧，本轮不退出，下一轮 `processFrames` 取走它。`drain` 只封存和发布请求，不从队列取帧。公开约定是最后一次传感器回调结束之后再 `finish`（`pose_graph.hpp` 的 `finish` 注释，DESIGN 第 6 步）。并发 `pushLidar` 与 `finish` 不在该约定里。为核对调用顺序，读了包装层关闭路径：两侧都先停止回调，再等到已进入的回调返回，然后才 `finishMapping`。包装层本身不记缺陷。
 - 同一线程第二次 `finish`：`join` 返回后 `joinable()` 为假，跳过 `join`，并再次抛出已经保存的异常。头文件写的是成功返回之后可以再调用。`tests/pose_graph_finalization_test.cpp` 和 `tests/pipeline_finalization_test.cpp` 都是前后相继的两次调用。没有公开约定或调用点让两个线程同时进入 `finish`。
-结果计数：确定缺陷 0，维护风险 1，待核实 0
+结果计数：确定缺陷 0，维护风险 0，待核实 0。审计当时维护风险为 1。B-RISK-001 已在 018ee81 关闭，不再计入。
 ```
 
 ## 维护风险
+
+没有留下的维护风险。
+
+## 已关闭
 
 ### B-RISK-001 · 去掉超时后，丢掉的 finish 通知会让 join 停住
 
@@ -46,3 +50,5 @@ Baseline: 当前工作树，HEAD 4440a52cb1ff93105fb203162e7f80e276c889bb。git 
 - Impact: 工作线程停在不带超时的 `wait` 上。若丢掉的是 `finish` 在 `stop_` 置位之后的 `notify_all`，此后 `finish` 不再发通知，`join` 不返回，循环到不了 `drain`。关闭时的封存不执行，封存之后的最终快照和全局地图也不发布。当前 `wait_for` 最多 1 毫秒就返回，循环再读 `stop_` 和 `hasFrames()`，`finish` 的 `join` 仍能返回。
 - Recommendation: 改变队列、请求或 `stop_` 的线程在持有 `wake_mutex_` 时通知，谓词继续看这三项。保留现在的排空和 `join`。
 - Confidence: High
+- Closed-by: 018ee81
+- Resolution: `finish` 在 `wake_mutex_` 内把 `stop_` 写成真，解锁后 `notify_all`。`addInertialFrame`、`requestSnapshot`、`requestGlobalMap` 经 `wakeIf` 在同一把锁内更新谓词，解锁后才 `notify_one`。工作线程改为带谓词的 `wait`，不再使用 1 毫秒 `wait_for`。谓词仍是 `stop_`、`hasFrames()` 和 `hasRequests()`。`drain` 与 `join` 保留。关闭后的位置是 `src/backend/pose_graph.cpp` 的 254–258、263–266、284–290、297–306、313–319 行。`sapphire_pose_graph_finalization_test` 与 `sapphire_pipeline_finalization_test` 在 `sapphire_ros_dev` 的 Release 构建上通过。
