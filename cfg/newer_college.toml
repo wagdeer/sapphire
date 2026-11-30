@@ -5,7 +5,6 @@
 #   T_sensor_imu = ([0.006253, -0.011775, 0.007645], identity)
 #   T_sensor_lidar = ([0, 0, 0.036180], yaw 180 deg)
 # No Method B reference profile. [methodB] uses the code defaults.
-# map_directory is a caller input and is not stored here.
 
 [methodB]
 max_range_m = 0.0

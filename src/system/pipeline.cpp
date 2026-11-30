@@ -1,4 +1,3 @@
-#include <sapphire/common/config.hpp>
 #include <sapphire/system/pipeline.hpp>
 
 #include <pcl/common/transforms.h>
@@ -215,7 +214,7 @@ class Pipeline::Impl {
 };
 
 Pipeline::Pipeline(const Config& config)
-    : pgo_backend_((requireFreshMapDirectory(config.methodB.map_directory), config)),
+    : pgo_backend_(config),
       impl_(std::make_unique<Impl>(*this, config, pgo_backend_, pgo_backend_.revisitExchange(), pgo_backend_.localPlanes())) {
   spdlog::info("[pipeline] ready: methodB");
 }

@@ -216,7 +216,7 @@ struct Config {
   struct MethodB {
     /// Not a pipeline switch. loadConfig does not read it.
     bool enabled = false;
-    /// Set by the caller after loadConfig. Not accepted from TOML.
+    /// Optional caller override for output.map_directory.
     std::string map_directory;
     int voxel_capacity = 350000;
     double max_range_m = 0.0;  // Zero disables the optional frontend far-range cutoff.
@@ -241,13 +241,14 @@ struct Config {
     } lidar;
   } sensor;
 
-  /// Optional TUM dump written once when the ROS node exits.
-  /// An empty trajectory_dir disables it. trajectory_file is relative to
-  /// that directory and may include dataset folders, for example
-  /// "sapphire/S3E_Dormitory_1/alpha.tum".
   struct Output {
+    /// Optional TUM dump. trajectory_file is relative to trajectory_dir.
     std::string trajectory_dir;
     std::string trajectory_file = "trajectory.tum";
+    /// Map session root. Empty uses the system temporary directory.
+    std::string map_directory;
+    /// Set by loadConfig from the TOML filename stem.
+    std::string profile_name;
   } output;
 };
 

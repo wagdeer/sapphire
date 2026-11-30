@@ -6,7 +6,7 @@ LiDAR-inertial odometry. The library is C++17 and has no ROS dependency. `Pipeli
 
 ## Configuration
 
-Load one profile from `cfg/` and pass it to `sapphire::Pipeline`. Names stay `[methodB]` and `Config::MethodB`. `methodB.enabled` is not a switch. Set `methodB.map_directory` in code, after `loadConfig` and before the constructor, to a directory that does not exist yet. An empty path is rejected, and so is a directory that already exists and is not empty. The field is not read from TOML.
+Load one profile from `cfg/` and pass it to `sapphire::Pipeline`. Names stay `[methodB]` and `Config::MethodB`. `methodB.enabled` is not a switch. Set `map_directory` in the TOML `[output]` table to select the map root. The default is the system temporary directory, typically `/tmp`. Each startup creates a fresh `YYYYMMDD-HHMMSS_profile` subdirectory and logs the path. A nonempty caller override in `methodB.map_directory` takes precedence.
 
 `odometry.voxel_size` downsamples the deskewed scan. `odometry.crop_box` removes the body return. `methodB.max_range_m` is the optional frontend cutoff; zero disables it. `methodB.map_range_m` is the sealed-submap range. `pgo.map_voxel_size` is the global-map leaf. After stopping sensor input, call `finishMapping()` before reading the final trajectory or map.
 

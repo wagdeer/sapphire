@@ -3,7 +3,6 @@
 # Extrinsics come from calibration/calibration_files/lidar_calibration.yaml.
 # The former HILTI 2022 Method B profile omitted the feedback flags,
 # so the code defaults below are that profile.
-# map_directory is a caller input and is not stored here.
 
 [methodB]
 max_range_m = 0.0

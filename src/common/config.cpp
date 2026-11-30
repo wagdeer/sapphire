@@ -382,6 +382,7 @@ const StringField kStrings[] = {
     STR("sensor.lidar.time_field", sensor.lidar.time_field, sensor::timeFieldChoices(), nullptr),
     STR("sensor.lidar.time_unit", sensor.lidar.time_unit, sensor::timeUnitChoices(), nullptr),
     STR("sensor.lidar.time_ref", sensor.lidar.time_ref, sensor::timeRefChoices(), nullptr),
+    STR("output.map_directory", output.map_directory, nullptr, nullptr),
     STR("output.trajectory_dir", output.trajectory_dir, nullptr, nullptr),
     STR("output.trajectory_file", output.trajectory_file, nullptr, nullptr),
 };
@@ -480,6 +481,7 @@ Config loadConfig(const std::filesystem::path& path) {
   }
 
   Config config;
+  config.output.profile_name = path.stem().string();
   ParseContext ctx;
   loadSchema(ctx, root, config);
   rejectUnknownKeys(ctx, root);

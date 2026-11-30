@@ -3,7 +3,6 @@
 # sensor.lidar is omitted, so time field, unit, and reference stay automatic.
 # require_point_time is not set. Forcing a point-time field on this rig can drop frames.
 # Extrinsics are the identity DLIO Mid-360 alignment.
-# map_directory is a caller input and is not stored here.
 
 [methodB]
 max_range_m = 0.0

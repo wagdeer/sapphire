@@ -1,19 +1,22 @@
 #include <sapphire/backend/archive.hpp>
-#include <sapphire/common/config.hpp>
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <ctime>
 #include <deque>
 #include <fstream>
 #include <functional>
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <system_error>
+#include <sys/stat.h>
 #include <unordered_map>
 #include <unsupported/Eigen/FFT>
 #include <utility>
@@ -85,16 +88,50 @@ using Raster = std::array<Spectrum, channels>;
 
 int wrap(int cell) { return (cell + width + width / 2) % width - width / 2; }
 
+std::filesystem::path openMapDirectory(const std::filesystem::path& root, std::string_view profile) {
+  namespace fs = std::filesystem;
+  const auto parent = fs::absolute(root.empty() ? fs::temp_directory_path() : root);
+  fs::create_directories(parent);
+
+  const auto now = std::time(nullptr);
+  std::tm local_time{};
+  char stamp[16];
+  if (!::localtime_r(&now, &local_time) || std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local_time) == 0) {
+    throw std::runtime_error("cannot format the map session time");
+  }
+  const auto profile_name = fs::path(profile).filename().string();
+  const std::string prefix = std::string(stamp) + "_" + (profile_name.empty() ? "sapphire" : profile_name);
+  fs::path directory = parent / prefix;
+  // mkdir claims a new directory atomically, including across processes.
+  for (std::size_t suffix = 2; ::mkdir(directory.c_str(), 0700) != 0; ++suffix) {
+    const int error = errno;
+    if (error != EEXIST) {
+      throw fs::filesystem_error("cannot create map session", directory, std::error_code(error, std::generic_category()));
+    }
+    directory = parent / (prefix + "-" + std::to_string(suffix));
+  }
+
+  try {
+    if (!fs::create_directory(directory / "blocks") || !fs::create_directory(directory / "places")) {
+      throw std::runtime_error("cannot initialize map session " + directory.string());
+    }
+  } catch (...) {
+    std::error_code error;
+    fs::remove_all(directory, error);
+    throw;
+  }
+  return directory;
+}
+
 }  // namespace
 
 class Archive::Impl {
  public:
-  explicit Impl(const std::filesystem::path& directory)
-      : blocks_(directory / "blocks"), places_(directory / "places") {
-    requireFreshMapDirectory(directory);
-    std::filesystem::create_directories(directory);
-    if (!std::filesystem::create_directory(blocks_)) throw std::runtime_error("map directory already contains blocks");
-    if (!std::filesystem::create_directory(places_)) throw std::runtime_error("submap place index already exists");
+  Impl(const std::filesystem::path& root, std::string_view profile) {
+    const auto directory = openMapDirectory(root, profile);
+    blocks_ = directory / "blocks";
+    places_ = directory / "places";
+    spdlog::info("[archive] map directory: {}", directory.string());
   }
 
   void write(std::size_t id, const GaussianVoxelMap& map) {
@@ -282,7 +319,8 @@ class Archive::Impl {
   double travel_ = 0.;
 };
 
-Archive::Archive(std::filesystem::path directory) : impl_(std::make_unique<Impl>(std::move(directory))) {}
+Archive::Archive(const std::filesystem::path& root, std::string_view profile)
+    : impl_(std::make_unique<Impl>(root, profile)) {}
 Archive::~Archive() = default;
 void Archive::write(std::size_t id, const GaussianVoxelMap& map) { impl_->write(id, map); }
 std::unique_ptr<GaussianVoxelMap> Archive::read(std::size_t id, std::size_t* bytes) const { return impl_->read(id, bytes); }

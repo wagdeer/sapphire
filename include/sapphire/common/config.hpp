@@ -13,8 +13,7 @@ namespace sapphire {
 /// `[pgo.occupancy]` key. Retired occupancy keys are ignored and not stored.
 /// Other unknown keys are still rejected.
 /// Throws std::invalid_argument when a value fails validation.
-/// `methodB.map_directory` is not read. The caller sets
-/// `Config::MethodB::map_directory` after this returns.
+/// The caller can override `output.map_directory` via `Config::MethodB::map_directory`.
 Config loadConfig(const std::filesystem::path& path);
 
 /// The map directory must be missing or an empty directory.

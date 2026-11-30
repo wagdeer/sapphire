@@ -3,7 +3,6 @@
 # Extrinsics are lio_sam T_lb. Rotation is 1.89 deg; quaternion is xyzw.
 # Velodyne field "time" is seconds relative to the cloud header.
 # Measured span on Alpha is 0.101 s (10 Hz).
-# map_directory is a caller input and is not stored here.
 #
 #   ros2 launch sapphire_ros2 sapphire.launch.py \
 #     config_file:=/workspace/src/sapphire/cfg/s3e_alpha.toml \

@@ -26,7 +26,8 @@ class PoseGraphBackend::Impl {
    public:
     explicit SubmapState(const Config& config)
         : config_(config),
-          archive_(config.methodB.map_directory),
+          archive_(config.methodB.map_directory.empty() ? config.output.map_directory : config.methodB.map_directory,
+                   config.output.profile_name),
           submap_(archive_, config.methodB) {}
 
     bool addFrame(InertialFrame&& frame) {
@@ -229,7 +230,7 @@ class PoseGraphBackend::Impl {
 
  public:
   explicit Impl(const Config& config) {
-    if (config.methodB.map_directory.empty() || config.methodB.voxel_capacity < 2 ||
+    if (config.methodB.voxel_capacity < 2 ||
         !std::isfinite(config.methodB.max_range_m) || config.methodB.max_range_m < 0. ||
         !std::isfinite(config.methodB.map_range_m) || config.methodB.map_range_m <= 0.) {
       throw std::invalid_argument("invalid methodB configuration");

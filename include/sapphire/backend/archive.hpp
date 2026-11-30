@@ -4,6 +4,7 @@
 #include <atomic>
 #include <filesystem>
 #include <memory>
+#include <string_view>
 #include <sapphire/common/types.hpp>
 #include <vector>
 
@@ -69,7 +70,7 @@ struct PlaceProposal {
 // Correlation rasters are loaded only for shortlisted places.
 class Archive {
  public:
-  explicit Archive(std::filesystem::path directory);
+  explicit Archive(const std::filesystem::path& root, std::string_view profile = {});
   ~Archive();
   void write(std::size_t id, const GaussianVoxelMap& map);
   std::unique_ptr<GaussianVoxelMap> read(std::size_t id, std::size_t* bytes = nullptr) const;

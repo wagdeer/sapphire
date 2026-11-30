@@ -1,6 +1,5 @@
 # NCLT LiDAR and IMU profile.
 # Method B values are the former NCLT overrides: max_range_m 40, local feedback on, local BA off, gravity-aligned output.
-# map_directory is a caller input and is not stored here.
 
 [methodB]
 max_range_m = 40.0

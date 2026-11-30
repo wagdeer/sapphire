@@ -3,7 +3,6 @@
 # Extrinsics are the inverse of calibration_robot T_here_imu0.
 # No Method B reference profile. [methodB] uses the code defaults.
 # Gravity, crop box, time rules, and extrinsics stay the previous root values.
-# map_directory is a caller input and is not stored here.
 
 [methodB]
 max_range_m = 0.0
