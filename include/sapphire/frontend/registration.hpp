@@ -83,6 +83,16 @@ class Registration {
   void observe();
   void insertScan();
 
+  struct Plane {
+    std::array<double, 4> coefficients;
+    Eigen::Vector3d center;
+    Eigen::Matrix<double, 2, 3> angular_error;
+    double center_variance;
+
+    double weight(const Eigen::Vector3f& point) const;
+  };
+  static bool fitPlane(int count, const std::array<Eigen::Vector3f, 5>& points, Plane& plane);
+
   using KNNHeapType = KNNHeap<5, Eigen::Vector3f>;
   using State = bool (Registration::*)();
   State state_ = &Registration::initializeFilter;
@@ -103,7 +113,7 @@ class Registration {
   PointCloudPtr sampled_ = std::make_shared<PointCloud>();
   std::vector<DynamicState> imu_states_;
   std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>> world_points_, scan_points_;
-  std::vector<std::array<double, 4>> planes_;
+  std::vector<Plane> planes_;
   std::vector<int> match_indices_;
   std::vector<float> point_ranges_;
   std::vector<std::uint8_t> plane_mask_, neighbor_mask_;

@@ -1,10 +1,17 @@
 #include <sapphire/backend/archive.hpp>
 #include <sapphire/frontend/registration.hpp>
 
+#include <cmath>
+#include <optional>
 #include <stdexcept>
 
 namespace sapphire {
 struct RegistrationTestAccess {
+  static auto fitPlane(const std::array<Eigen::Vector3f, 5>& points, int size) {
+    Registration::Plane plane{};
+    return Registration::fitPlane(size, points, plane) ? std::optional{plane} : std::nullopt;
+  }
+
   static const GaussianVoxelMap* update(Registration& registration, double stamp, const Isometry3d& pose,
                                          const std::vector<Eigen::Vector3f, Eigen::aligned_allocator<Eigen::Vector3f>>& scan) {
     return registration.updateRevisit(stamp, pose, scan);
@@ -15,6 +22,50 @@ struct RegistrationTestAccess {
 namespace {
 
 using namespace sapphire;
+
+void testRollingPlaneUncertainty() {
+  std::array<Eigen::Vector3f, 5> support{Eigen::Vector3f(-.4f,.01f,-.12f),
+      Eigen::Vector3f(.4f,-.02f,-.12f), Eigen::Vector3f(-.4f,-.01f,.12f),
+      Eigen::Vector3f(.4f,.02f,.12f), Eigen::Vector3f(0,0,0)};
+  const Eigen::Vector3f query(.16f,.04f,.25f);
+  const auto nominal = RegistrationTestAccess::fitPlane(support, support.size());
+  if (!nominal)
+    throw std::runtime_error("test plane should fit");
+  const Eigen::Vector3d normal = Eigen::Map<const Eigen::Vector3d>(nominal->coefficients.data());
+  const auto residual = [&](const auto& points) {
+    const auto p = RegistrationTestAccess::fitPlane(points, points.size());
+    if (!p) throw std::runtime_error("perturbed plane should fit");
+    const Eigen::Vector3d n = Eigen::Map<const Eigen::Vector3d>(p->coefficients.data());
+    return std::copysign(1., n.dot(normal)) * (n.dot(query.cast<double>()) + p->coefficients[3]);
+  };
+  double numeric = 0.;
+  for (std::size_t i=0; i<support.size(); ++i) {
+    for (int k=0; k<3; ++k) {
+      auto a=support, b=support;
+      a[i][k] += .001f;
+      b[i][k] -= .001f;
+      const double jacobian=(residual(a)-residual(b)) / (a[i][k]-b[i][k]);
+      numeric += jacobian*jacobian;
+    }
+  }
+
+  // This well-supported near-plane has residual variance below the observation floor.
+  constexpr double residual_variance = 1. / 1000.;
+  numeric *= residual_variance;
+  const double analytic = 1. / nominal->weight(query) - residual_variance;
+  if (std::abs(numeric-analytic) > 2.e-6)
+    throw std::runtime_error("plane covariance fails finite differences");
+  const Eigen::Vector3f offset(32.f,-25.f,12.f);
+  for (auto& x : support) x += offset;
+  const auto shifted = RegistrationTestAccess::fitPlane(support, support.size());
+  if (!shifted || std::abs(shifted->weight(query+offset)-nominal->weight(query)) > .01)
+    throw std::runtime_error("weight changes with the coordinate origin");
+  if (nominal->weight(query) >= nominal->weight(nominal->center.cast<float>()))
+    throw std::runtime_error("tangential extrapolation should reduce weight");
+  for (int i=0;i<5;++i) support[i] = Eigen::Vector3f(i,0,0);
+  if (RegistrationTestAccess::fitPlane(support, support.size()))
+    throw std::runtime_error("collinear points cannot constrain a plane normal");
+}
 
 void testPosteriorCovarianceIsSymmetric() {
   iEskf filter;
@@ -69,6 +120,7 @@ struct RevisitFixture {
 }  // namespace
 
 int main() {
+  testRollingPlaneUncertainty();
   testPosteriorCovarianceIsSymmetric();
   const auto identity = sapphire::Isometry3d::Identity();
   RevisitFixture immediate;

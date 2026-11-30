@@ -9,6 +9,7 @@
 #include <tbb/enumerable_thread_specific.h>
 #include <tbb/parallel_for.h>
 
+#include <limits>
 #include <numeric>
 
 namespace sapphire {
@@ -19,6 +20,7 @@ constexpr double kGyroBiasNoise = .0001;
 constexpr double kAccelBiasNoise = .0001;
 constexpr int kIterations = 4;
 constexpr double kStopStep = .001;
+constexpr double kPlaneResidualVariance = 1. / 1000.;
 
 Isometry3d toIsometry(const FilterPose& pose) {
   Isometry3d result = Isometry3d::Identity();
@@ -27,50 +29,48 @@ Isometry3d toIsometry(const FilterPose& pose) {
   return result;
 }
 
-inline bool calc_plane_coeff(const int N, const std::array<Eigen::Vector3f, 5>& points, std::array<double, 4>& abcd) {
-  Eigen::Vector3d normvec;
-  if (N == 5) {
-    Eigen::Matrix<double, 5, 3> A;
-    Eigen::Matrix<double, 5, 1> b;
-    for (int j = 0; j < 5; j++) {
-      A.row(j) = points[j].cast<double>();
-      b(j) = -1.0;
-    }
-    normvec = A.colPivHouseholderQr().solve(b);
-  } else {
-    Eigen::Matrix<double, 4, 3> A;
-    Eigen::Matrix<double, 4, 1> b;
-
-    for (int j = 0; j < N; j++) {
-      A.row(j) = points[j].cast<double>();
-      b(j) = -1.0;
-    }
-    normvec = A.colPivHouseholderQr().solve(b);
-  }
-
-  double n = normvec.norm();
-  if (n < 1e-6f) return false;
-
-  abcd[3] = 1.0 / n;
-  normvec *= abcd[3];
-  abcd[0] = normvec[0];
-  abcd[1] = normvec[1];
-  abcd[2] = normvec[2];
-
-  for (int i = 0; i < N; ++i) {
-    const Eigen::Vector3f& p = points[i];
-    auto dist = abcd[0] * p(0) + abcd[1] * p(1) + abcd[2] * p(2) + abcd[3];
-    if (std::abs(dist) > 0.1) return false;
-  }
-  return true;
-}
-
 inline bool compute_error(const std::array<double, 4>& abcd, const Eigen::Vector3f& point, const float length, float& error) {
   error = abcd[0] * point[0] + abcd[1] * point[1] + abcd[2] * point[2] + abcd[3];
   return length > 81 * error * error;
 }
 
 }  // namespace
+
+double Registration::Plane::weight(const Eigen::Vector3f& point) const {
+  const Eigen::Vector2d normal_error = angular_error * (point.cast<double>() - center);
+  return 1. / (kPlaneResidualVariance + center_variance + normal_error.squaredNorm());
+}
+
+bool Registration::fitPlane(int count, const std::array<Eigen::Vector3f, 5>& points, Plane& plane) {
+  plane.center.setZero();
+  for (int i = 0; i < count; ++i) plane.center += points[i].cast<double>();
+  plane.center /= count;
+
+  Eigen::Matrix3d scatter = Eigen::Matrix3d::Zero();
+  for (int i = 0; i < count; ++i) {
+    const Eigen::Vector3d delta = points[i].cast<double>() - plane.center;
+    scatter.noalias() += delta * delta.transpose();
+  }
+  const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(scatter);
+  if (eig.info() != Eigen::Success) return false;
+  const Eigen::Vector3d spread = eig.eigenvalues().cwiseMax(0.);
+  if (spread[1] <= std::numeric_limits<double>::epsilon() * spread[2]) return false;
+  const Eigen::Vector3d normal = eig.eigenvectors().col(0);
+  for (int i = 0; i < count; ++i) {
+    if (std::abs(normal.dot(points[i].cast<double>() - plane.center)) > .1) return false;
+  }
+  plane.coefficients = {normal.x(), normal.y(), normal.z(), -normal.dot(plane.center)};
+  // A free plane has two normal coordinates and one offset. Propagate the
+  // support noise through the normal's eigenvector and the sample centroid.
+  const double sample_variance = std::max(kPlaneResidualVariance, spread[0] / (count - 3));
+  plane.center_variance = sample_variance / count;
+  for (int i = 1; i < 3; ++i) {
+    const double gap = spread[i] - spread[0];
+    if (gap <= std::numeric_limits<double>::epsilon() * spread[2]) return false;
+    plane.angular_error.row(i - 1) = (std::sqrt(sample_variance * (spread[i] + spread[0])) / gap) * eig.eigenvectors().col(i).transpose();
+  }
+  return true;
+}
 
 Registration::VoxelSampler::VoxelSampler(float leaf_size) : voxel_size_(leaf_size), inv_voxel_size_(1.0f / leaf_size) {
   dist2_.reserve(10000);
@@ -331,7 +331,7 @@ void Registration::observe() {
             targets[idx] = target;
           }
           if (target) {
-            auto& abcd = planes_[idx];
+            auto& abcd = planes_[idx].coefficients;
             const Eigen::Vector3f normal = target_from_odom.linear().transpose() * target->normal;
             abcd = {normal.x(), normal.y(), normal.z(), target->normal.dot(target_from_odom.translation() - target->center)};
             effect_knn_mask[idx] = true;
@@ -345,13 +345,13 @@ void Registration::observe() {
               continue;
             }
             effect_knn_mask[idx] = true;
-            effect_mask[idx] = calc_plane_coeff(top_K.count, top_K.points_, planes_[idx]);
+            effect_mask[idx] = fitPlane(top_K.count, top_K.points_, planes_[idx]);
           }
         }
 
         if (!effect_mask[idx]) continue;
 
-        auto& abcd = planes_[idx];
+        const auto& abcd = planes_[idx].coefficients;
         float error;
         const auto* target = plane_map ? targets[idx] : nullptr;
         effect_mask[idx] = (!target || supported(*target, point_target)) && compute_error(abcd, point_world, lengths[idx], error);
@@ -367,7 +367,8 @@ void Registration::observe() {
           J.tail<3>() = normvec;
 
           ++local_acc.matched;
-          const double weight = target ? std::min(1000., 1. / (target->sigma * target->sigma)) : 1000.;
+          const double weight = target ? std::min(1000., 1. / (target->sigma * target->sigma))
+                                       : planes_[idx].weight(point_world);
           local_acc.HTVH += J * weight * J.transpose();
           local_acc.HTVr -= J * weight * error;
         }
