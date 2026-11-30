@@ -52,7 +52,7 @@ std::string activeToml(const std::filesystem::path& path) {
 }
 
 void expectMethodBRuntime(const sapphire::Config& config, const std::string& profile) {
-  expect(config.methodB.map_directory.empty(), profile + ": map directory is not read from TOML");
+  expect(config.methodB.map_directory.empty(), profile + ": caller override starts empty");
   expect(!config.methodB.enabled, profile + ": methodB.enabled is not a switch");
   expect(!config.pgo.enabled, profile + ": pgo.enabled is not read");
 }
@@ -96,7 +96,7 @@ void testProjectConfig() {
   expect(config.methodB.local_feedback_ba, "methodB local_feedback_ba default");
   expect(!config.methodB.gravity_aligned_output, "methodB gravity_aligned_output default");
   expect(!config.methodB.enabled, "methodB.enabled is not read");
-  expect(config.methodB.map_directory.empty(), "map directory is not read from TOML");
+  expect(config.methodB.map_directory.empty(), "caller override starts empty");
   expect(!config.pgo.enabled, "pgo.enabled is not read");
   expectNear(config.pgo.map_voxel_size, 0.8, "PGO sparse-map voxel size");
   expect(config.sensor.lidar.time_field == "auto", "Mid-360 profile leaves time_field automatic");
@@ -286,6 +286,7 @@ void expectRootProfile(const RootProfile& expected, const sapphire::Config& conf
   expect(config.sensor.lidar.time_ref == expected.time_ref, profile + ": time_ref");
   expectNear(config.sensor.lidar.max_scan_duration, expected.max_scan_duration, profile + ": max_scan_duration");
   expectNear(config.sensor.lidar.header_tolerance, 0.5, profile + ": header_tolerance");
+  expect(config.output.map_directory.empty(), profile + ": map directory defaults to the system temporary directory");
   expect(config.output.trajectory_dir == expected.trajectory_dir, profile + ": trajectory_dir");
   expect(config.output.trajectory_file == expected.trajectory_file, profile + ": trajectory_file");
   const Eigen::Quaterniond rotation(expected.qw, expected.qx, expected.qy, expected.qz);
@@ -314,7 +315,7 @@ void testRootProfilesAreMethodB() {
     expect(expected != nullptr, name + ": unexpected root profile");
     const std::string active = activeToml(entry.path());
     for (const char* retired : {"[imu.init]", "[imu.noise]", "[odometry.observer]", "[odometry.eskf]", "[odometry.submap]", "[registration]",
-                                "[sensor.imu]", "[pgo.occupancy]", "fusion", "map_directory", "require_point_time", "keyframe_", "accel_unit",
+                                "[sensor.imu]", "[pgo.occupancy]", "fusion", "require_point_time", "keyframe_", "accel_unit",
                                 "enabled"}) {
       expect(active.find(retired) == std::string::npos, name + ": shipped profile still describes " + retired);
     }

@@ -49,5 +49,6 @@ translation = [-0.01192777, -0.01973063, 0.12260907]
 rotation_xyzw = [-0.00383904, 0.00395939, -0.00511026, 0.99997173]
 
 [output]
+map_directory = "" # Empty uses the system temporary directory, typically /tmp.
 trajectory_dir = ""
 trajectory_file = "trajectory.tum"

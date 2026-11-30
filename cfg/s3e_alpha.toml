@@ -46,5 +46,6 @@ translation = [0.047665376129920, -0.144120962294238, 0.010086423805523]
 rotation_xyzw = [0.00038180, 0.00468820, 0.01579472, 0.99986419]
 
 [output]
+map_directory = "" # Empty uses the system temporary directory, typically /tmp.
 trajectory_dir = "/workspace/eval/estimates"
 trajectory_file = "sapphire/S3E_Library_1/alpha.tum"
