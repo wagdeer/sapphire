@@ -67,7 +67,7 @@ struct NavigationState {
 /// by T_map_odom.
 struct OdometryResult {
   Isometry3d T_world_lidar;  // T_map_odom * T_odom_lidar
-  Eigen::Vector3d v_world = Eigen::Vector3d::Zero();
+  Eigen::Vector3d v_world = Eigen::Vector3d::Zero();  // LiDAR origin, expressed in the map frame.
   double stamp = 0.0;
   bool converged = false;
 };
@@ -76,7 +76,7 @@ struct OdometryResult {
 /// publishers above; recording this into the pose graph must not apply it.
 struct OdomFrameSample {
   Isometry3d T_odom_lidar = Isometry3d::Identity();
-  Eigen::Vector3d v_odom = Eigen::Vector3d::Zero();
+  Eigen::Vector3d v_odom = Eigen::Vector3d::Zero();  // LiDAR origin, expressed in the odom frame.
   double stamp = 0.0;
   bool converged = false;
 };
@@ -90,7 +90,7 @@ struct MapTrajectorySample {
   /// the previous keyframe, so their relative odometry shape is unchanged.
   size_t keyframe = 0;
   Isometry3d T_map_lidar = Isometry3d::Identity();
-  Eigen::Vector3d v_map = Eigen::Vector3d::Zero();
+  Eigen::Vector3d v_map = Eigen::Vector3d::Zero();  // LiDAR origin, expressed in the map frame.
 };
 
 /// Full replay of recorded lidar poses. `revision` matches PoseGraphStats

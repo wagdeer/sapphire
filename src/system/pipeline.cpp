@@ -46,6 +46,15 @@ Isometry3d imuPose(const Eigen::Matrix3f& rotation, const Eigen::Vector3f& posit
   return pose;
 }
 
+OdomFrameSample lidarSample(const Isometry3d& odom_from_imu, const Isometry3d& imu_from_lidar,
+                              const Eigen::Vector3d& imu_velocity, const Eigen::Vector3d& gyro,
+                              const Eigen::Vector3d& gyro_bias, double stamp) {
+  // The rigid lever arm is expressed in the IMU frame, as is the angular velocity.
+  const Eigen::Vector3d lidar_velocity =
+      imu_velocity + odom_from_imu.linear() * (gyro - gyro_bias).cross(imu_from_lidar.translation());
+  return {odom_from_imu * imu_from_lidar, lidar_velocity, stamp, true};
+}
+
 }  // namespace
 
 class Pipeline::Impl {
@@ -115,7 +124,8 @@ class Pipeline::Impl {
       throw std::runtime_error("filter produced a non-finite state");
     }
     const Isometry3d pose = imuPose(nav.R.R_, nav.p);
-    const OdomFrameSample sample{pose * config_.extrinsics.T_imu_lidar, nav.v.cast<double>(), nav.timestamp, true};
+    const OdomFrameSample sample = lidarSample(pose, config_.extrinsics.T_imu_lidar, nav.v.cast<double>(),
+                                               boundary.gyr.cast<double>(), state.bg.cast<double>(), nav.timestamp);
     if (registration_.matches() >= 64 && shouldSubmit(nav.timestamp, pose)) {
       if (!mapping_gravity_) mapping_gravity_ = filter.GetGravity().cast<double>();
       InertialFrame frame{
@@ -186,7 +196,10 @@ class Pipeline::Impl {
     if (!tip_) return;
     DynamicState state;
     if (tip_->PredictTip(toFilterSample(imu), state)) {
-      propagated_ = OdomFrameSample{imuPose(state.R, state.p) * config_.extrinsics.T_imu_lidar, state.v.cast<double>(), state.time, true};
+      // The output is at the current IMU timestamp. PredictTip integrates the
+      // interval with an averaged gyro, but the lever arm needs the endpoint gyro.
+      propagated_ = lidarSample(imuPose(state.R, state.p), config_.extrinsics.T_imu_lidar, state.v.cast<double>(),
+                                imu.gyro, tip_->GetSysState().bg.cast<double>(), state.time);
     }
   }
 
