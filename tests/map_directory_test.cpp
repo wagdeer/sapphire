@@ -79,9 +79,9 @@ void testConfiguredRootAndProfile() {
   std::filesystem::create_directory(directory.path);
   const auto root = directory.path / "maps";
   const auto profile = directory.path / "nclt.toml";
-  std::ofstream(profile) << "[imu]\ngravity = 9.8\n"
+  std::ofstream(profile) << "[sensor.imu]\ngravity = 9.8\n"
                            "[extrinsics.T_imu_lidar]\ntranslation = [0, 0, 0]\nrotation_xyzw = [0, 0, 0, 1]\n"
-                           "[output]\nmap_directory = " << std::quoted(root.string()) << '\n';
+                           "[io]\nmap_directory = " << std::quoted(root.string()) << '\n';
   auto config = sapphire::loadConfig(profile);
   config.methodB.map_directory.clear();  // Matches the empty default in the ROS wrappers.
   {

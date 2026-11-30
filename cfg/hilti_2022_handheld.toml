@@ -1,22 +1,18 @@
 # HILTI SLAM Challenge 2022 handheld platform.
 # Sensors: Hesai PandarXT-32 + Alphasense Core IMU
 # Extrinsics come from calibration/calibration_files/lidar_calibration.yaml.
-# The former HILTI 2022 Method B profile omitted the feedback flags,
 # so the code defaults below are that profile.
 
-[methodB]
-max_range_m = 0.0
-map_range_m = 30.0
-voxel_capacity = 350000
-local_feedback = false
-local_feedback_ba = true
+[io]
+map_directory = "" # Empty uses the system temporary directory, typically /tmp.
+global_map_voxel_size = 0.8
 gravity_aligned_output = false
-
-[imu]
-gravity = 9.80665
 
 [odometry]
 voxel_size = 0.25
+voxel_capacity = 350000
+enable_map_feedback = false
+map_feedback_ba = true
 
 [odometry.crop_box]
 min_x = -0.5
@@ -26,21 +22,24 @@ max_x = 0.5
 max_y = 0.5
 max_z = 0.5
 
-[pgo]
-map_voxel_size = 0.8
+[submap]
+max_range_m = 30.0
 
 [sensor.lidar]
+max_range_m = 0.0
 time_field = "timestamp"
 time_unit = "s"
 time_ref = "absolute"
 max_scan_duration = 0.2
 header_tolerance = 0.5
 
+[sensor.imu]
+gravity = 9.80665
+
 [extrinsics.T_imu_lidar]
 translation = [-0.001, -0.00855, 0.055]
 rotation_xyzw = [0.7071068, -0.7071068, 0.0, 0.0]
 
 [output]
-map_directory = "" # Empty uses the system temporary directory, typically /tmp.
 trajectory_dir = "/workspace/results/hilti_2022/handheld"
 trajectory_file = "trajectory.tum"

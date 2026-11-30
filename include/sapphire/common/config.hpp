@@ -13,7 +13,7 @@ namespace sapphire {
 /// `[pgo.occupancy]` key. Retired occupancy keys are ignored and not stored.
 /// Other unknown keys are still rejected.
 /// Throws std::invalid_argument when a value fails validation.
-/// The caller can override `output.map_directory` via `Config::MethodB::map_directory`.
+/// The caller can override `io.map_directory` via `Config::MethodB::map_directory`.
 Config loadConfig(const std::filesystem::path& path);
 
 /// The map directory must be missing or an empty directory.
@@ -38,6 +38,7 @@ inline sensor::LidarTimeSession makeLidarTimeSession(const Config::Sensor::Lidar
   decode.time_ref = lidar.time_ref;
   decode.max_scan_duration = lidar.max_scan_duration;
   decode.header_tolerance = lidar.header_tolerance;
+  decode.require_point_time = lidar.require_point_time;
   return sensor::LidarTimeSession(decode);
 }
 

@@ -112,8 +112,8 @@ inline bool parseTimeRef(const std::string& name, TimeRef& ref) {
 }
 
 // time_field / time_unit / time_ref default to automatic classification.
-// Defaults match Config::Sensor::Lidar. A failed classification drops the
-// scan when the frame is committed.
+// Defaults match Config::Sensor::Lidar. The session applies the point-time
+// requirement when committing a scan.
 struct DecodeConfig {
   std::string time_field = "auto";
   std::string time_unit = "auto";
@@ -122,6 +122,7 @@ struct DecodeConfig {
   // span of 1 from matching both seconds and milliseconds.
   double max_scan_duration = 0.5;
   double header_tolerance = 0.5;
+  bool require_point_time = true;
 };
 
 struct TimeDecision {
@@ -564,8 +565,9 @@ inline DecodeResult decode(const CloudView& view, const DecodeConfig& cfg) {
 }
 
 // Owns the lidar time policy for one stream: the decode config and the lock
-// taken from the first successful classification. A failed classification
-// drops the frame. Later scans reuse that field, unit, and reference.
+// taken from the first successful classification. Later scans reuse that
+// field, unit, and reference. A failed classification drops the frame when
+// point times are required.
 // Callers still turn sensor messages into CloudView and print the Commit
 // flags. decode() does not mutate the session. commit() is not thread-safe;
 // the caller serializes frames. A non-finite header stamp is the caller's
@@ -598,7 +600,7 @@ class LidarTimeSession {
       decision.drop_reason = decoded.time.note.empty() ? "no points" : decoded.time.note;
       return decision;
     }
-    if (!decoded.time.ok) {
+    if (!decoded.time.ok && config_.require_point_time) {
       decision.drop_reason = decoded.time.note;
       return decision;
     }

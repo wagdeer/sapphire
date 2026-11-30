@@ -8,9 +8,9 @@ ws/src/
 └── sapphire_ros1/     or sapphire_ros2/
 ```
 
-Each file in `cfg/` matches one sensor rig and describes the Method B pipeline under the existing `[methodB]` names. Use the same file for every sequence from that rig. `config_file` is an absolute path.
+Each file in `cfg/` matches one sensor rig and groups mapping and sensor settings by module. Use the same file for every sequence from that rig. `config_file` is an absolute path.
 
-The TOML setting `output.map_directory` selects the root for submap archives. The launch parameter `map_directory` overrides it when nonempty. With neither set, the root is the system temporary directory, typically `/tmp`.
+The TOML setting `io.map_directory` selects the root for submap archives. The launch parameter `map_directory` overrides it when nonempty. With neither set, the root is the system temporary directory, typically `/tmp`.
 
 Each startup creates a new subdirectory named `YYYYMMDD-HHMMSS_profile` using the machine's local time and the TOML filename without its extension. Simultaneous runs get a numeric suffix if needed. The archive remains after shutdown. Check the startup log for the path.
 

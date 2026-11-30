@@ -118,7 +118,7 @@ MIT.
 
 ## 配置
 
-从 `cfg/` 载入一份传感器配置，传给 `sapphire::Pipeline`。名字保持 `[methodB]` 和 `Config::MethodB`。`methodB.enabled` 不是开关。`[output]` 下的 `map_directory` 指定落盘根目录，默认是系统临时目录，通常为 `/tmp`。每次启动创建一个 `年月日-时分秒_配置文件名` 子目录，启动日志会打印实际路径。调用方传入的非空 `methodB.map_directory` 优先。
+从 `cfg/` 载入一份传感器配置，再传给 `sapphire::Pipeline`。参数按 `[io]`、`[odometry]`、`[submap]`、`[pgo]`、`[sensor.lidar]`、`[sensor.imu]` 等模块分组。`io.map_directory` 指定落盘根目录，省略时使用系统临时目录，通常为 `/tmp`。每次启动创建一个 `年月日-时分秒_配置文件名` 子目录。非空的 ROS 启动参数 `map_directory` 优先。分组配置默认重力对齐输出，近期图反馈 BA 默认关闭。
 
 `odometry.voxel_size` 下采样去畸变后的扫描。`odometry.crop_box` 去掉机体回波。`methodB.max_range_m` 是前端可选的远距上限，0 表示关闭。`methodB.map_range_m` 是封存子图的取点范围。`pgo.map_voxel_size` 是全局地图的体素。停止送入传感器数据后调用 `finishMapping()`，再读取最终轨迹或地图。
 

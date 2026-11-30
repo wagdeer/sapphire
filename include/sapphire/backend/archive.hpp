@@ -74,9 +74,11 @@ class Archive {
   ~Archive();
   void write(std::size_t id, const GaussianVoxelMap& map);
   std::unique_ptr<GaussianVoxelMap> read(std::size_t id, std::size_t* bytes = nullptr) const;
-  std::vector<PlaceProposal> indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor);
+  std::vector<PlaceProposal> indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor,
+                                           const Config::Pgo::LoopClosure& loop = {});
   // The first block defines the target frame.
-  void publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks);
+  void publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks,
+                      std::size_t min_voxels = Config::Submap{}.min_voxel_num);
   RevisitExchange& revisitExchange() { return revisit_; }
 
  private:

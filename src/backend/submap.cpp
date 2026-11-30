@@ -39,12 +39,7 @@ using Cloud = small_gicp::PointCloud;
 using Tree = small_gicp::KdTree<Cloud>;
 using Clock = std::chrono::steady_clock;
 
-constexpr size_t min_frames = 8;
-constexpr size_t max_frames = 20;
 constexpr size_t cache_budget = 8 * 1024 * 1024;
-constexpr double match_radius = 18.;
-constexpr double departure_radius = 22.;
-constexpr double deformation_budget_m = .10;
 
 double elapsed(Clock::time_point start) { return std::chrono::duration<double, std::milli>(Clock::now() - start).count(); }
 
@@ -55,7 +50,6 @@ Isometry3d fromGtsam(const gtsam::Pose3& pose) {
   out.translation() = pose.translation();
   return out;
 }
-gtsam::Key frameKey(size_t submap, size_t frame) { return gtsam::Symbol('r', submap * max_frames + frame); }
 
 struct Geometry {
   std::unique_ptr<GaussianVoxelMap> map;
@@ -212,7 +206,7 @@ std::optional<double> floorLevel(const MatchCloud& map, const Eigen::Matrix3d& r
 }
 
 PlaneFit alignGravityPlanes(const MatchCloud& source, const MatchCloud& target, const Isometry3d& initial, const Isometry3d& source_anchor,
-                            const Isometry3d& target_anchor) {
+                            const Isometry3d& target_anchor, const Config::Pgo::LoopClosure& loop) {
   auto start = initial;
   const auto source_floor = floorLevel(source, source_anchor.linear());
   const auto target_floor = floorLevel(target, target_anchor.linear());
@@ -246,7 +240,8 @@ PlaneFit alignGravityPlanes(const MatchCloud& source, const MatchCloud& target, 
     fit.overlap = std::min(double(state.directional[0]) / source.cloud->size(), double(state.directional[1]) / target.cloud->size());
     fit.rms = std::max(std::sqrt(state.residual[0] / state.directional[0]), std::sqrt(state.residual[1] / state.directional[1]));
     const auto delta = toGtsam(start).between(toGtsam(value));
-    fit.converged = fit.overlap >= .53 && fit.rms <= .085 && delta.translation().norm() < 2.5 && gtsam::Rot3::Logmap(delta.rotation()).norm() < .18;
+    fit.converged = fit.overlap >= loop.global_min_overlap && fit.rms <= loop.global_max_rms_m &&
+                    delta.translation().norm() < 2.5 && gtsam::Rot3::Logmap(delta.rotation()).norm() < .18;
     return fit;
   };
   auto fit = measure(fromGtsam(pose));
@@ -288,13 +283,19 @@ struct SealedSubmap {
 
 class Submap::Impl {
  public:
-  Impl(Archive& archive, const Config::MethodB& config)
+  Impl(Archive& archive, const Config::MethodB& config, const Config::Submap& submap, const Config::Pgo& pgo)
       : archive_(archive),
+        submap_(submap),
+        loop_(pgo.loop_closure),
+        frames_per_submap_(submap.min_frames),
+        min_voxels_(submap.min_voxel_num),
         map_range_squared_(config.map_range_m * config.map_range_m),
         local_feedback_(config.local_feedback),
         local_feedback_ba_(config.local_feedback_ba),
-        solver_([] {
+        solver_([&pgo] {
           gtsam::ISAM2Params params;
+          params.setRelinearizeThreshold(pgo.relinearize_threshold);
+          params.relinearizeSkip = pgo.relinearize_skip;
           // QR avoids squaring the condition number of long odometry chains
           // by eliminating the whitened Jacobians directly.
           params.factorization = gtsam::ISAM2Params::QR;
@@ -311,15 +312,15 @@ class Submap::Impl {
       build(std::move(frame));
       return false;
     }
-    if (pending_.size() > max_frames) throw std::logic_error("seal the full submap before updating it");
+    if (pending_.size() > frames_per_submap_) throw std::logic_error("seal the full submap before updating it");
     append(std::move(frame));
-    return pending_.size() == max_frames + 1;
+    return pending_.size() == frames_per_submap_ + 1;
   }
 
   void seal() {
     if (pending_.empty()) return;
-    const bool has_next = pending_.size() == max_frames + 1;
-    sealWindow(has_next ? max_frames : pending_.size(), !has_next);
+    const bool has_next = pending_.size() == frames_per_submap_ + 1;
+    sealWindow(has_next ? frames_per_submap_ : pending_.size(), !has_next);
   }
 
   void reset() {
@@ -374,6 +375,10 @@ class Submap::Impl {
   }
 
  private:
+  gtsam::Key frameKey(size_t submap, size_t frame) const {
+    return gtsam::Symbol('r', submap * frames_per_submap_ + frame);
+  }
+
   void append(InertialFrame&& frame) {
     checkFrame(frame);
     if (local_feedback_) updateLocalPlanes(frame);
@@ -384,7 +389,7 @@ class Submap::Impl {
   // independently of pose-graph corrections.
   void updateLocalPlanes(const InertialFrame& frame) {
     constexpr size_t stride = 2;
-    constexpr size_t window = 8;
+    const size_t window = static_cast<size_t>(submap_.ba.min_frames);
     constexpr size_t fixed_limit = 16;
     local_frames_.push_back(frame);
     if (++local_frames_since_publish_ < stride) return;
@@ -437,7 +442,7 @@ class Submap::Impl {
       poses.push_back(recent.frame.odom);
       estimates.push_back(recent.nav);
     }
-    adjustInertial({local_frames_.begin(), local_frames_.end()}, {local_fixed_.begin(), local_fixed_.end()}, poses, estimates);
+    adjustInertial({local_frames_.begin(), local_frames_.end()}, {local_fixed_.begin(), local_fixed_.end()}, poses, estimates, nullptr, submap_.ba);
     for (size_t i = 0; i < local_frames_.size(); ++i) {
       local_frames_[i].frame.odom = poses[i];
       local_frames_[i].nav = estimates[i];
@@ -460,8 +465,10 @@ class Submap::Impl {
       candidate.poses.push_back(frame.frame.odom);
       candidate.nav.push_back(frame.nav);
     }
-    if (frames.size() >= min_frames) candidate.ba = sapphire::adjustInertial(frames, {}, candidate.poses, candidate.nav, &candidate.boundary);
-    const bool admits_compression = candidate.boundary.valid && candidate.boundary.interior_shift_m <= deformation_budget_m;
+    if (frames.size() >= static_cast<size_t>(submap_.ba.min_frames)) {
+      candidate.ba = sapphire::adjustInertial(frames, {}, candidate.poses, candidate.nav, &candidate.boundary, submap_.ba);
+    }
+    const bool admits_compression = candidate.boundary.valid && candidate.boundary.interior_shift_m <= submap_.max_deformation_m;
     if (!admits_compression && candidate.ba.updates) {
       // A failed boundary certificate falls back before packing. The
       // individual poses and geometry then describe exactly the same scans.
@@ -472,7 +479,7 @@ class Submap::Impl {
       candidate.ba.updates = 0;
     }
     candidate.geometry = pack(pending_, candidate.poses, count, map_range_squared_);
-    candidate.certified = admits_compression && candidate.geometry.score >= .008 && candidate.geometry.map->size() >= 160;
+    candidate.certified = admits_compression && candidate.geometry.score >= .008 && candidate.geometry.map->size() >= std::max(size_t{160}, min_voxels_);
     return candidate;
   }
 
@@ -527,9 +534,12 @@ class Submap::Impl {
     stats_.optimized_poses += count;
     stats_.glc_summaries += certified;
     ++stats_.revision;
-    if (geometry.map->size() >= 72) match(id, seed, *geometry.map);
-    const auto proposals = archive_.indexAndQuery(*geometry.map, start);
-    if (geometry.map->size() >= 72) globalMatch(id, *geometry.map, proposals, !final);
+    if (loop_.enabled) {
+      const bool enough_voxels = geometry.map->size() >= min_voxels_;
+      if (enough_voxels) match(id, seed, *geometry.map);
+      const auto proposals = archive_.indexAndQuery(*geometry.map, start, loop_);
+      if (enough_voxels) globalMatch(id, *geometry.map, proposals, !final);
+    }
     stats_.solver_poses = solver_.getLinearizationPoint().size();
     stats_.solver_factors = solver_.getFactorsUnsafe().size();
     if (!final) {
@@ -572,16 +582,19 @@ class Submap::Impl {
 
   void match(size_t id, const gtsam::Pose3& seed, const GaussianVoxelMap& source_map) {
     std::vector<std::pair<double, size_t>> ranked;
+    const double search_squared = loop_.local_search_radius_m * loop_.local_search_radius_m;
+    const double departure_squared = loop_.local_departure_radius_m * loop_.local_departure_radius_m;
     const auto estimate = solver_.calculateEstimate();
     for (size_t old = 0; old + 1 < id; ++old) {
       const auto pose = estimate.at<gtsam::Pose3>(old);
       const double squared = (seed.translation() - pose.translation()).squaredNorm();
-      if (squared > departure_radius * departure_radius) submaps_[old].departed = true;
-      if (submaps_[old].departed && squared <= match_radius * match_radius && submaps_[old].cells >= 72 && submaps_[old].cells <= cache_budget / 248)
+      if (squared > departure_squared) submaps_[old].departed = true;
+      if (submaps_[old].departed && squared <= search_squared && submaps_[old].cells >= min_voxels_ && submaps_[old].cells <= cache_budget / 248)
         ranked.emplace_back(squared, old);
     }
     std::sort(ranked.begin(), ranked.end());
-    if (ranked.size() > 3) ranked.resize(3);
+    const auto max_candidates = static_cast<size_t>(loop_.local_max_candidates);
+    if (ranked.size() > max_candidates) ranked.resize(max_candidates);
     if (ranked.empty()) return;
     const MatchCloud source(source_map);
     for (const auto& [distance, old] : ranked) {
@@ -592,7 +605,7 @@ class Submap::Impl {
       const double overlap = fit.overlap;
       bool accepted = false;
       double shift = 0., turn = 0.;
-      if (fit.converged && overlap >= .45 && fit.inliers >= 60 && fit.pose.matrix().allFinite()) {
+      if (fit.converged && overlap >= loop_.local_min_overlap && fit.inliers >= 60 && fit.pose.matrix().allFinite()) {
         const Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 6, 6>> h((fit.info + fit.info.transpose()) * .5);
         const auto motion = toGtsam(fit.pose);
         const auto correction = guess.between(motion);
@@ -668,7 +681,7 @@ class Submap::Impl {
       const auto id = ranking[i].second;
       blocks.push_back({id, fromGtsam(estimate.at<gtsam::Pose3>(id))});
     }
-    archive_.publishRevisit(source, stamp, source_pose, blocks);
+    archive_.publishRevisit(source, stamp, source_pose, blocks, min_voxels_);
   }
 
   void globalMatch(std::size_t id, const GaussianVoxelMap& geometry, const std::vector<PlaceProposal>& proposals, bool live) {
@@ -676,10 +689,10 @@ class Submap::Impl {
     const MatchCloud source(geometry);
     for (const auto& proposal : proposals) {
       const auto target_id = proposal.target;
-      if (submaps_[target_id].cells < 72 || submaps_[target_id].cells > cache_budget / 248) continue;
+      if (submaps_[target_id].cells < min_voxels_ || submaps_[target_id].cells > cache_budget / 248) continue;
       ++stats_.loop_candidates;
       const auto& target = hot(target_id);
-      const auto fit = alignGravityPlanes(source, target, proposal.relative, submaps_[id].anchor, submaps_[target_id].anchor);
+      const auto fit = alignGravityPlanes(source, target, proposal.relative, submaps_[id].anchor, submaps_[target_id].anchor, loop_);
       bool accepted = false;
       if (fit.converged) {
         const auto old = solver_.calculateEstimate();
@@ -693,7 +706,7 @@ class Submap::Impl {
           gtsam::ISAM2UpdateParams params;
           params.force_relinearize = true;
           trial.update(update, {}, params);
-          for (int k = 0; k < 8; ++k) trial.update({}, {}, params);
+          for (int k = 0; k < loop_.global_refine_updates; ++k) trial.update({}, {}, params);
           const auto result = trial.calculateEstimate();
           const double cost = trial.getFactorsUnsafe().error(result);
           if (std::isfinite(cost) && update.error(result) < 8. &&
@@ -726,6 +739,9 @@ class Submap::Impl {
   }
 
   Archive& archive_;
+  const Config::Submap submap_;
+  const Config::Pgo::LoopClosure loop_;
+  const size_t frames_per_submap_, min_voxels_;
   const double map_range_squared_;
   const bool local_feedback_, local_feedback_ba_;
   LocalPlaneExchange local_planes_;
@@ -745,7 +761,8 @@ class Submap::Impl {
   size_t cache_bytes_ = 0;
 };
 
-Submap::Submap(Archive& archive, const Config::MethodB& config) : impl_(std::make_unique<Impl>(archive, config)) {}
+Submap::Submap(Archive& archive, const Config::MethodB& config, const Config::Submap& submap, const Config::Pgo& pgo)
+    : impl_(std::make_unique<Impl>(archive, config, submap, pgo)) {}
 Submap::~Submap() = default;
 LocalPlaneExchange& Submap::localPlanes() { return impl_->localPlanes(); }
 void Submap::build(InertialFrame frame) { impl_->build(std::move(frame)); }

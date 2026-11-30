@@ -28,7 +28,6 @@ constexpr float spacing = .75f;
 constexpr int channels = 4;
 constexpr int area = width * width;
 static_assert(channels * area == std::numeric_limits<std::uint16_t>::max() + 1);
-constexpr std::size_t shortlist_size = 15;
 using Complex = std::complex<float>;
 using Spectrum = std::vector<Complex>;
 using Descriptor = Eigen::Matrix<float, 64, 1>;
@@ -154,7 +153,8 @@ class Archive::Impl {
     return map;
   }
 
-  std::vector<PlaceProposal> indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track) {
+  std::vector<PlaceProposal> indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track,
+                                          const Config::Pgo::LoopClosure& loop) {
     const auto id = entries_.size();
     const Eigen::Vector3f position = track.translation().cast<float>();
     if (!entries_.empty()) travel_ += (track.translation() - entries_.back().track.translation()).norm();
@@ -163,11 +163,12 @@ class Archive::Impl {
     save(id, bins);
 
     std::vector<std::pair<float, std::size_t>> pool;
-    const double radius = std::min(90., 20. + .014 * travel_);
+    const double radius = std::min(loop.global_search_radius_max_m, loop.global_search_radius_min_m + loop.global_search_radius_growth * travel_);
+    const auto shortlist_size = static_cast<std::size_t>(loop.global_max_candidates);
     for (std::size_t old = 0; old + 4 < id; ++old) {
       auto& target = entries_[old];
       const double distance = (track.translation() - target.track.translation()).norm();
-      if (distance > 25.) target.departed = true;
+      if (distance > loop.global_departure_radius_m) target.departed = true;
       if (target.departed && distance < radius && target.bins && !bins.empty()) pool.emplace_back(key.dot(target.key), old);
     }
     if (pool.size() > shortlist_size) {
@@ -182,7 +183,7 @@ class Archive::Impl {
       for (const auto& [quality, old] : pool) {
         const auto& target = hot(old);
         auto peak = correlate(source, target, entries_[old].bins, bins.size());
-        if (peak.score < .10f || peak.ambiguity < 1.18f) continue;
+        if (peak.score < static_cast<float>(loop.fft_min_score) || peak.ambiguity < static_cast<float>(loop.fft_min_ambiguity)) continue;
         const Eigen::Vector2f correction = entries_[old].track.translation().head<2>().cast<float>() + peak.shift - position.head<2>();
         // Seek agreement with independently sealed query groups observed
         // earlier. Frames contributing to adjacent coarse rasters may overlap.
@@ -325,11 +326,13 @@ Archive::~Archive() = default;
 void Archive::write(std::size_t id, const GaussianVoxelMap& map) { impl_->write(id, map); }
 std::unique_ptr<GaussianVoxelMap> Archive::read(std::size_t id, std::size_t* bytes) const { return impl_->read(id, bytes); }
 
-std::vector<PlaceProposal> Archive::indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor) {
-  return impl_->indexAndQuery(map, track_anchor);
+std::vector<PlaceProposal> Archive::indexAndQuery(const GaussianVoxelMap& map, const Isometry3d& track_anchor,
+                                                  const Config::Pgo::LoopClosure& loop) {
+  return impl_->indexAndQuery(map, track_anchor, loop);
 }
 
-void Archive::publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks) {
+void Archive::publishRevisit(std::size_t source, double stamp, const Isometry3d& source_pose, const std::vector<RevisitBlock>& blocks,
+                             std::size_t min_voxels) {
   if (blocks.empty()) return;
   const auto& target = blocks.front();
   const Isometry3d target_from_global = target.global_from_block.inverse();
@@ -364,7 +367,7 @@ void Archive::publishRevisit(std::size_t source, double stamp, const Isometry3d&
   for (const auto& [cell, moments] : voxels) {
     if (const auto fitted = moments.fit()) map->insert(cell, *fitted);
   }
-  if (map->size() < 72) return;
+  if (map->size() < min_voxels) return;
   if (spdlog::default_logger_raw()->should_log(spdlog::level::debug)) {
     std::string ids;
     for (const auto& block : blocks) ids += " " + std::to_string(block.id);

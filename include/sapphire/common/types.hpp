@@ -131,9 +131,15 @@ struct RegistrationConfig {
   double max_correction_rot_deg = 20.0;  // deg — reject if larger
 };
 
-/// Gravity loaded from the TOML `imu` table.
+/// Initialization and process noise of the odometry filter.
 struct ImuConfig {
   ImuInitConfig init;
+  struct Noise {
+    double gyro_var = 0.01;
+    double accel_var = 0.01;
+    double gyro_bias_var = 0.0001;
+    double accel_bias_var = 0.0001;
+  } noise;
 };
 
 /// Top-level configuration — will be loaded from TOML
@@ -161,9 +167,21 @@ struct Config {
     } crop_box;
   } odometry;
 
+  struct Submap {
+    int min_voxel_num = 72;
+    int min_frames = 20;
+    double max_deformation_m = 0.10;
+    struct Ba {
+      int min_frames = 8;
+      int min_planes = 16;
+      int max_iterations = 3;
+      double relative_cost_tolerance = 1e-6;
+    } ba;
+  } submap;
+
   struct Pgo {
-    /// Original-graph switch. loadConfig does not read it. Method B starts
-    /// its mapping worker without this flag.
+    /// A module profile requires the mapping backend to be enabled.
+    /// The legacy profile switch is ignored.
     bool enabled = false;
     double keyframe_distance = 0.5;
     double keyframe_rotation = 0.3;
@@ -211,12 +229,31 @@ struct Config {
     double update_period_sec = 1.0;
     int map_frame_stride = 3;
     double map_voxel_size = 0.8;
+    double relinearize_threshold = 0.1;
+    int relinearize_skip = 10;
+    struct LoopClosure {
+      bool enabled = true;
+      double local_search_radius_m = 18.0;
+      double local_departure_radius_m = 22.0;
+      int local_max_candidates = 3;
+      double local_min_overlap = 0.45;
+      double global_search_radius_min_m = 20.0;
+      double global_search_radius_max_m = 90.0;
+      double global_search_radius_growth = 0.014;
+      double global_departure_radius_m = 25.0;
+      int global_max_candidates = 15;
+      double fft_min_score = 0.10;
+      double fft_min_ambiguity = 1.18;
+      double global_min_overlap = 0.53;
+      double global_max_rms_m = 0.085;
+      int global_refine_updates = 8;
+    } loop_closure;
   } pgo;
 
   struct MethodB {
     /// Not a pipeline switch. loadConfig does not read it.
     bool enabled = false;
-    /// Optional caller override for output.map_directory.
+    /// Optional caller override for io.map_directory.
     std::string map_directory;
     int voxel_capacity = 350000;
     double max_range_m = 0.0;  // Zero disables the optional frontend far-range cutoff.
@@ -230,7 +267,7 @@ struct Config {
 
   /// Optional LiDAR time classification. Omitted TOML keys stay automatic.
   /// time_field, time_unit, time_ref, max_scan_duration, and header_tolerance
-  /// match sensor::DecodeConfig. A failed classification drops the scan.
+  /// and require_point_time match sensor::DecodeConfig.
   struct Sensor {
     struct Lidar {
       std::string time_field = "auto";
@@ -238,6 +275,7 @@ struct Config {
       std::string time_ref = "auto";
       double max_scan_duration = 0.5;
       double header_tolerance = 0.5;
+      bool require_point_time = true;
     } lidar;
   } sensor;
 

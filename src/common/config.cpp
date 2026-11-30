@@ -52,14 +52,6 @@ std::optional<double> optionalNumber(ParseContext& ctx, const NodeView& node, co
   return value;
 }
 
-double requiredNumber(ParseContext& ctx, const NodeView& node, const char* path) {
-  const auto value = optionalNumber(ctx, node, path);
-  if (!value.has_value()) {
-    throwMissing(path);
-  }
-  return *value;
-}
-
 std::optional<int> optionalInt(ParseContext& ctx, const NodeView& node, const char* path) {
   remember(ctx, path);
   if (!node) {
@@ -171,12 +163,11 @@ bool under(const std::string& path, const char* prefix) {
   return path == root || (path.size() > root.size() && path.compare(0, root.size(), root) == 0 && path[root.size()] == '.');
 }
 
-// Original-frontend keys that current root profiles still contain. They are
-// not stored. Rejecting them waits until those profiles no longer carry them.
+// Obsolete keys accepted for profiles written against earlier releases.
 bool isLegacyIgnored(const std::string& path) {
   if (under(path, "imu.init") || under(path, "imu.noise") || under(path, "odometry.observer") || under(path, "odometry.eskf") ||
-      under(path, "odometry.submap") || under(path, "registration") || under(path, "sensor.imu") || path == "odometry.fusion" ||
-      path == "methodB.enabled" || path == "methodB.map_directory" || path == "sensor.lidar.require_point_time") {
+      under(path, "odometry.submap") || under(path, "registration") || path == "sensor.imu.accel_unit" || path == "odometry.fusion" ||
+      path == "methodB.enabled" || path == "methodB.map_directory") {
     return true;
   }
   static constexpr const char* kPgoLegacy[] = {
@@ -294,13 +285,10 @@ enum class IntRule {
   Positive,
 };
 
-enum class Required { Never, Always };
-
 struct NumberField {
   const char* path;
   void (*set)(Config&, double);
   double (*get)(const Config&);
-  Required required;
   NumberRule rule;
 };
 
@@ -324,13 +312,10 @@ struct StringField {
   const char* reject_message;
 };
 
-#define FIELD(path, member, required, rule)                                                                                        \
-  NumberField {                                                                                                                    \
-    path, [](Config& config, double value) { config.member = value; }, [](const Config& config) { return config.member; }, required, rule \
+#define OPT(path, member, rule)                                                                                    \
+  NumberField {                                                                                                    \
+    path, [](Config& config, double value) { config.member = value; }, [](const Config& config) { return config.member; }, rule \
   }
-
-#define OPT(path, member, rule) FIELD(path, member, Required::Never, rule)
-#define REQ(path, member, rule) FIELD(path, member, Required::Always, rule)
 
 #define INT(path, member, rule)                                                                                              \
   IntField {                                                                                                                 \
@@ -349,7 +334,12 @@ struct StringField {
   }
 
 const NumberField kNumbers[] = {
-    REQ("imu.gravity", imu.init.gravity_mag, NumberRule::Positive),
+    OPT("imu.gravity", imu.init.gravity_mag, NumberRule::None),
+    OPT("sensor.imu.gravity", imu.init.gravity_mag, NumberRule::Positive),
+    OPT("sensor.imu.gyro_var", imu.noise.gyro_var, NumberRule::Nonnegative),
+    OPT("sensor.imu.accel_var", imu.noise.accel_var, NumberRule::Nonnegative),
+    OPT("sensor.imu.gyro_bias_var", imu.noise.gyro_bias_var, NumberRule::Nonnegative),
+    OPT("sensor.imu.accel_bias_var", imu.noise.accel_bias_var, NumberRule::Nonnegative),
 
     OPT("odometry.voxel_size", odometry.voxel_size, NumberRule::Positive),
     // Finite and ordered as a group in validateConfig.
@@ -360,22 +350,54 @@ const NumberField kNumbers[] = {
     OPT("odometry.crop_box.max_y", odometry.crop_box.max_y, NumberRule::None),
     OPT("odometry.crop_box.max_z", odometry.crop_box.max_z, NumberRule::None),
 
-    OPT("pgo.map_voxel_size", pgo.map_voxel_size, NumberRule::Positive),
+    OPT("pgo.map_voxel_size", pgo.map_voxel_size, NumberRule::None),
+    OPT("io.global_map_voxel_size", pgo.map_voxel_size, NumberRule::Positive),
 
-    OPT("methodB.max_range_m", methodB.max_range_m, NumberRule::Nonnegative),
-    OPT("methodB.map_range_m", methodB.map_range_m, NumberRule::Positive),
+    OPT("methodB.max_range_m", methodB.max_range_m, NumberRule::None),
+    OPT("methodB.map_range_m", methodB.map_range_m, NumberRule::None),
+    OPT("submap.max_range_m", methodB.map_range_m, NumberRule::Positive),
+    OPT("submap.max_deformation_m", submap.max_deformation_m, NumberRule::Nonnegative),
+    OPT("submap.ba.relative_cost_tolerance", submap.ba.relative_cost_tolerance, NumberRule::Nonnegative),
+    OPT("pgo.relinearize_threshold", pgo.relinearize_threshold, NumberRule::Nonnegative),
+    OPT("pgo.loop_closure.local_search_radius_m", pgo.loop_closure.local_search_radius_m, NumberRule::Positive),
+    OPT("pgo.loop_closure.local_departure_radius_m", pgo.loop_closure.local_departure_radius_m, NumberRule::Positive),
+    OPT("pgo.loop_closure.local_min_overlap", pgo.loop_closure.local_min_overlap, NumberRule::UnitInterval),
+    OPT("pgo.loop_closure.global_search_radius_min_m", pgo.loop_closure.global_search_radius_min_m, NumberRule::Positive),
+    OPT("pgo.loop_closure.global_search_radius_max_m", pgo.loop_closure.global_search_radius_max_m, NumberRule::Positive),
+    OPT("pgo.loop_closure.global_search_radius_growth", pgo.loop_closure.global_search_radius_growth, NumberRule::Nonnegative),
+    OPT("pgo.loop_closure.global_departure_radius_m", pgo.loop_closure.global_departure_radius_m, NumberRule::Positive),
+    OPT("pgo.loop_closure.fft_min_score", pgo.loop_closure.fft_min_score, NumberRule::UnitInterval),
+    OPT("pgo.loop_closure.fft_min_ambiguity", pgo.loop_closure.fft_min_ambiguity, NumberRule::Positive),
+    OPT("pgo.loop_closure.global_min_overlap", pgo.loop_closure.global_min_overlap, NumberRule::UnitInterval),
+    OPT("pgo.loop_closure.global_max_rms_m", pgo.loop_closure.global_max_rms_m, NumberRule::Positive),
+    OPT("sensor.lidar.max_range_m", methodB.max_range_m, NumberRule::Nonnegative),
     OPT("sensor.lidar.max_scan_duration", sensor.lidar.max_scan_duration, NumberRule::Positive),
     OPT("sensor.lidar.header_tolerance", sensor.lidar.header_tolerance, NumberRule::Nonnegative),
 };
 
 const IntField kInts[] = {
-    INT("methodB.voxel_capacity", methodB.voxel_capacity, IntRule::Positive),
+    INT("methodB.voxel_capacity", methodB.voxel_capacity, IntRule::None),
+    INT("odometry.voxel_capacity", methodB.voxel_capacity, IntRule::Positive),
+    INT("submap.min_voxel_num", submap.min_voxel_num, IntRule::Positive),
+    INT("submap.min_frames", submap.min_frames, IntRule::Positive),
+    INT("submap.ba.min_frames", submap.ba.min_frames, IntRule::Positive),
+    INT("submap.ba.min_planes", submap.ba.min_planes, IntRule::Positive),
+    INT("submap.ba.max_iterations", submap.ba.max_iterations, IntRule::Positive),
+    INT("pgo.relinearize_skip", pgo.relinearize_skip, IntRule::Positive),
+    INT("pgo.loop_closure.local_max_candidates", pgo.loop_closure.local_max_candidates, IntRule::Positive),
+    INT("pgo.loop_closure.global_max_candidates", pgo.loop_closure.global_max_candidates, IntRule::Positive),
+    INT("pgo.loop_closure.global_refine_updates", pgo.loop_closure.global_refine_updates, IntRule::None),
 };
 
 const BoolField kBools[] = {
     BOOL_FIELD("methodB.local_feedback", methodB.local_feedback),
     BOOL_FIELD("methodB.local_feedback_ba", methodB.local_feedback_ba),
     BOOL_FIELD("methodB.gravity_aligned_output", methodB.gravity_aligned_output),
+    BOOL_FIELD("odometry.enable_map_feedback", methodB.local_feedback),
+    BOOL_FIELD("odometry.map_feedback_ba", methodB.local_feedback_ba),
+    BOOL_FIELD("io.gravity_aligned_output", methodB.gravity_aligned_output),
+    BOOL_FIELD("pgo.loop_closure.enabled", pgo.loop_closure.enabled),
+    BOOL_FIELD("sensor.lidar.require_point_time", sensor.lidar.require_point_time),
 };
 
 const StringField kStrings[] = {
@@ -383,13 +405,12 @@ const StringField kStrings[] = {
     STR("sensor.lidar.time_unit", sensor.lidar.time_unit, sensor::timeUnitChoices(), nullptr),
     STR("sensor.lidar.time_ref", sensor.lidar.time_ref, sensor::timeRefChoices(), nullptr),
     STR("output.map_directory", output.map_directory, nullptr, nullptr),
+    STR("io.map_directory", output.map_directory, nullptr, nullptr),
     STR("output.trajectory_dir", output.trajectory_dir, nullptr, nullptr),
     STR("output.trajectory_file", output.trajectory_file, nullptr, nullptr),
 };
 
-#undef FIELD
 #undef OPT
-#undef REQ
 #undef INT
 #undef BOOL_FIELD
 #undef STR
@@ -421,9 +442,7 @@ void loadSchema(ParseContext& ctx, toml::table& root, Config& config) {
   }
   for (const NumberField& field : kNumbers) {
     const NodeView node = root.at_path(field.path);
-    if (field.required == Required::Always) {
-      field.set(config, requiredNumber(ctx, node, field.path));
-    } else if (const auto value = optionalNumber(ctx, node, field.path)) {
+    if (const auto value = optionalNumber(ctx, node, field.path)) {
       field.set(config, *value);
     }
   }
@@ -483,6 +502,19 @@ Config loadConfig(const std::filesystem::path& path) {
   Config config;
   config.output.profile_name = path.stem().string();
   ParseContext ctx;
+  if (root.at_path("sensor.imu.gravity")) {
+    // Profiles using the module layout default to the validated gravity-aligned
+    // output and leave feedback BA off unless explicitly enabled.
+    config.methodB.gravity_aligned_output = true;
+    config.methodB.local_feedback_ba = false;
+    config.pgo.enabled = optionalBool(ctx, root.at_path("pgo.enabled"), "pgo.enabled").value_or(true);
+    if (!config.pgo.enabled) throw std::invalid_argument("pgo.enabled must be true for the mapping pipeline");
+    if (optionalBool(ctx, root.at_path("pgo.occupancy.enabled"), "pgo.occupancy.enabled").value_or(false)) {
+      throw std::invalid_argument("pgo.occupancy.enabled must be false: occupancy grid was removed");
+    }
+  } else if (!root.at_path("imu.gravity")) {
+    throwMissing("sensor.imu.gravity");
+  }
   loadSchema(ctx, root, config);
   rejectUnknownKeys(ctx, root);
   validateConfig(config);
@@ -522,7 +554,21 @@ void validateConfig(const Config& config) {
 
   requireRelativeTrajectoryFile(config.output.trajectory_file);
   if (config.methodB.voxel_capacity < 2) {
-    throw std::invalid_argument("methodB.voxel_capacity must be at least 2");
+    throw std::invalid_argument("odometry.voxel_capacity must be at least 2");
+  }
+
+  if (config.submap.ba.min_frames < 3) {
+    throw std::invalid_argument("submap.ba.min_frames must be at least 3");
+  }
+  const auto& loop = config.pgo.loop_closure;
+  if (loop.local_departure_radius_m < loop.local_search_radius_m) {
+    throw std::invalid_argument("pgo.loop_closure.local_departure_radius_m must be >= local_search_radius_m");
+  }
+  if (loop.global_search_radius_max_m < loop.global_search_radius_min_m) {
+    throw std::invalid_argument("pgo.loop_closure.global_search_radius_max_m must be >= global_search_radius_min_m");
+  }
+  if (loop.global_refine_updates < 0) {
+    throw std::invalid_argument("pgo.loop_closure.global_refine_updates must be nonnegative");
   }
 
   const Isometry3d& extrinsic = config.extrinsics.T_imu_lidar;

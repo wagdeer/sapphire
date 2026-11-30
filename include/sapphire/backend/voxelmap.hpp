@@ -119,6 +119,6 @@ struct InertialFrame {
 Eigen::Matrix<double, 6, 6> relativeOdometryCovariance(const std::vector<Isometry3d>& poses, std::size_t first, std::size_t end);
 
 BaStats adjustInertial(const std::vector<InertialFrame>& frames, const std::vector<MappingFrame>& fixed, std::vector<Isometry3d>& poses,
-                       std::vector<InertialEstimate>& nav, BoundarySummary* boundary = nullptr);
+                       std::vector<InertialEstimate>& nav, BoundarySummary* boundary = nullptr, const Config::Submap::Ba& options = {});
 
 }  // namespace sapphire

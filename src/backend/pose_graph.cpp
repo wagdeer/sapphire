@@ -28,7 +28,7 @@ class PoseGraphBackend::Impl {
         : config_(config),
           archive_(config.methodB.map_directory.empty() ? config.output.map_directory : config.methodB.map_directory,
                    config.output.profile_name),
-          submap_(archive_, config.methodB) {}
+          submap_(archive_, config.methodB, config.submap, config.pgo) {}
 
     bool addFrame(InertialFrame&& frame) {
       const auto tail = tail_.load(std::memory_order_relaxed);

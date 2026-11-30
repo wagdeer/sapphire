@@ -1,5 +1,4 @@
 # S3E Alpha Velodyne and IMU (DCL-SLAM dcl_lio_sam_vlp16_params_a.yaml).
-# Method B values are the former Alpha overrides: map_range_m 80, local feedback on, local BA off, gravity-aligned output.
 # Extrinsics are lio_sam T_lb. Rotation is 1.89 deg; quaternion is xyzw.
 # Velodyne field "time" is seconds relative to the cloud header.
 # Measured span on Alpha is 0.101 s (10 Hz).
@@ -9,19 +8,15 @@
 #     lidar_topic:=/Alpha/velodyne_points \
 #     imu_topic:=/Alpha/imu/data
 
-[methodB]
-max_range_m = 0.0
-map_range_m = 80.0
-voxel_capacity = 350000
-local_feedback = true
-local_feedback_ba = false
-gravity_aligned_output = true
-
-[imu]
-gravity = 9.79172227
+[io]
+map_directory = "" # Empty uses the system temporary directory, typically /tmp.
+global_map_voxel_size = 0.8
 
 [odometry]
 voxel_size = 0.25
+voxel_capacity = 350000
+enable_map_feedback = true
+map_feedback_ba = false
 
 [odometry.crop_box]
 min_x = -0.5
@@ -31,21 +26,24 @@ max_x = 0.5
 max_y = 0.5
 max_z = 0.5
 
-[pgo]
-map_voxel_size = 0.8
+[submap]
+max_range_m = 80.0
 
 [sensor.lidar]
+max_range_m = 0.0
 time_field = "time"
 time_unit = "s"
 time_ref = "relative"
 max_scan_duration = 0.2
 header_tolerance = 0.5
 
+[sensor.imu]
+gravity = 9.79172227
+
 [extrinsics.T_imu_lidar]
 translation = [0.047665376129920, -0.144120962294238, 0.010086423805523]
 rotation_xyzw = [0.00038180, 0.00468820, 0.01579472, 0.99986419]
 
 [output]
-map_directory = "" # Empty uses the system temporary directory, typically /tmp.
 trajectory_dir = "/workspace/eval/estimates"
 trajectory_file = "sapphire/S3E_Library_1/alpha.tum"

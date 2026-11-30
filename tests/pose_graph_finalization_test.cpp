@@ -103,6 +103,24 @@ void testQueuedFramesDrainAndSeal() {
   expect(backend->mapTrajectory().samples.size() == 2, "a second finish leaves the trajectory readable");
 }
 
+void testConfiguredSubmapWindowAndLoopSwitch() {
+  TemporaryDirectory directory;
+  sapphire::Archive archive(directory.path);
+  auto config = mappingConfig(directory.path);
+  config.submap.min_frames = 4;
+  config.pgo.loop_closure.enabled = false;
+  sapphire::Submap submap(archive, config.methodB, config.submap, config.pgo);
+  for (int i = 0; i < 11; ++i) {
+    const bool ready = submap.update(frameAt(i + 1., i * 0.5));
+    expect(ready == (i == 4 || i == 8), "the configured frame count triggers sealing");
+    if (ready) submap.seal();
+  }
+  submap.seal();
+  expect(submap.snapshot().optimized_poses.size() == 11, "the configured window retains every frame pose");
+  const auto session = std::filesystem::directory_iterator(directory.path)->path();
+  expect(std::filesystem::is_empty(session / "places"), "disabling loop closure skips place indexing");
+}
+
 void testIllConditionedOdometryChain() {
   TemporaryDirectory directory;
   sapphire::Archive archive(directory.path);
@@ -187,6 +205,7 @@ void testWorkerExceptionReachesCaller() {
 
 int main() {
   testQueuedFramesDrainAndSeal();
+  testConfiguredSubmapWindowAndLoopSwitch();
   testIllConditionedOdometryChain();
   testMapGravityUsesAnchoredGraphFrame();
   testWorkerExceptionReachesCaller();

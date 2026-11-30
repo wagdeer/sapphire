@@ -51,10 +51,9 @@ std::string activeToml(const std::filesystem::path& path) {
   return active.str();
 }
 
-void expectMethodBRuntime(const sapphire::Config& config, const std::string& profile) {
+void expectCallerDefaults(const sapphire::Config& config, const std::string& profile) {
   expect(config.methodB.map_directory.empty(), profile + ": caller override starts empty");
   expect(!config.methodB.enabled, profile + ": methodB.enabled is not a switch");
-  expect(!config.pgo.enabled, profile + ": pgo.enabled is not read");
 }
 
 std::filesystem::path writeConfig(const std::string& filename, const std::string& contents) {
@@ -97,7 +96,7 @@ void testProjectConfig() {
   expect(!config.methodB.gravity_aligned_output, "methodB gravity_aligned_output default");
   expect(!config.methodB.enabled, "methodB.enabled is not read");
   expect(config.methodB.map_directory.empty(), "caller override starts empty");
-  expect(!config.pgo.enabled, "pgo.enabled is not read");
+  expect(config.pgo.enabled, "module profile enables the mapping backend");
   expectNear(config.pgo.map_voxel_size, 0.8, "PGO sparse-map voxel size");
   expect(config.sensor.lidar.time_field == "auto", "Mid-360 profile leaves time_field automatic");
   expect(config.sensor.lidar.time_unit == "auto", "Mid-360 profile leaves time_unit automatic");
@@ -261,7 +260,9 @@ constexpr RootProfile kRootProfiles[] = {
 
 void expectRootProfile(const RootProfile& expected, const sapphire::Config& config) {
   const std::string profile = expected.name;
-  expectMethodBRuntime(config, profile);
+  expectCallerDefaults(config, profile);
+  expect(config.pgo.enabled, profile + ": the mapping backend is active");
+  expect(config.sensor.lidar.require_point_time, profile + ": scan time defaults to required");
   expectNear(config.imu.init.gravity_mag, expected.gravity, profile + ": gravity");
   expectNear(config.odometry.voxel_size, 0.25, profile + ": odometry.voxel_size");
   expectNear(config.odometry.crop_box.min_x, -0.5, profile + ": crop minimum X");
@@ -282,7 +283,8 @@ void expectRootProfile(const RootProfile& expected, const sapphire::Config& conf
   expect(config.sensor.lidar.time_ref == expected.time_ref, profile + ": time_ref");
   expectNear(config.sensor.lidar.max_scan_duration, expected.max_scan_duration, profile + ": max_scan_duration");
   expectNear(config.sensor.lidar.header_tolerance, 0.5, profile + ": header_tolerance");
-  expect(config.output.map_directory.empty(), profile + ": map directory defaults to the system temporary directory");
+  expect(config.output.map_directory == (profile == "nclt.toml" ? "nclt-method-b-map" : ""),
+         profile + ": map archive root");
   expect(config.output.trajectory_dir == expected.trajectory_dir, profile + ": trajectory_dir");
   expect(config.output.trajectory_file == expected.trajectory_file, profile + ": trajectory_file");
   const Eigen::Quaterniond rotation(expected.qw, expected.qx, expected.qy, expected.qz);
@@ -291,7 +293,7 @@ void expectRootProfile(const RootProfile& expected, const sapphire::Config& conf
   expect(config.extrinsics.T_imu_lidar.rotation().isApprox(rotation.normalized().toRotationMatrix(), 1e-9), profile + ": LiDAR rotation");
 }
 
-void testRootProfilesAreMethodB() {
+void testRootProfilesUseModuleLayout() {
   const std::filesystem::path cfg = std::filesystem::path(SAPPHIRE_SOURCE_DIR) / "cfg";
   expect(!std::filesystem::exists(cfg / "cfg_b"), "cfg/cfg_b must be deleted after the values are folded");
   int count = 0;
@@ -311,8 +313,7 @@ void testRootProfilesAreMethodB() {
     expect(expected != nullptr, name + ": unexpected root profile");
     const std::string active = activeToml(entry.path());
     for (const char* retired : {"[imu.init]", "[imu.noise]", "[odometry.observer]", "[odometry.eskf]", "[odometry.submap]", "[registration]",
-                                "[sensor.imu]", "[pgo.occupancy]", "fusion", "require_point_time", "keyframe_", "accel_unit",
-                                "enabled"}) {
+                                "[methodB]", "[imu]", "fusion", "keyframe_", "accel_unit"}) {
       expect(active.find(retired) == std::string::npos, name + ": shipped profile still describes " + retired);
     }
     try {
@@ -321,7 +322,7 @@ void testRootProfilesAreMethodB() {
       fail(name + ": " + error.what());
     }
   }
-  expect(count == static_cast<int>(sizeof(kRootProfiles) / sizeof(kRootProfiles[0])), "every shipped root profile must load as Method B");
+  expect(count == static_cast<int>(sizeof(kRootProfiles) / sizeof(kRootProfiles[0])), "every shipped root profile must load");
 }
 
 void testLegacyFrontendKeysStayIgnored() {
@@ -358,8 +359,10 @@ void testLegacyFrontendKeysStayIgnored() {
                                     "resolution = 0.2\n");
   const auto config = sapphire::loadConfig(path);
   std::filesystem::remove(path);
-  expectMethodBRuntime(config, "legacy fixture");
-  expect(config.sensor.lidar.time_field == "timestamp", "require_point_time is ignored and does not change the time field");
+  expectCallerDefaults(config, "legacy fixture");
+  expect(!config.pgo.enabled, "legacy pgo.enabled remains ignored");
+  expect(config.sensor.lidar.time_field == "timestamp", "require_point_time does not change the time field");
+  expect(!config.sensor.lidar.require_point_time, "the explicit point-time policy is loaded");
   expectNear(config.odometry.voxel_size, 0.25, "a legacy fusion key does not block the voxel size");
   expectNear(config.methodB.map_range_m, 30.0, "ignored legacy keys leave Method B defaults");
 }
@@ -455,6 +458,120 @@ void testLidarTimeSessionCopiesSchema() {
   expectNear(decode.header_tolerance, defaults.sensor.lidar.header_tolerance, "decode and schema share header_tolerance");
 }
 
+void testModuleLayoutConsumesOptions() {
+  const auto path = writeConfig("sapphire_config_module_layout.toml", R"(
+[io]
+map_directory = "/data/maps"
+global_map_voxel_size = 0.6
+[odometry]
+voxel_capacity = 1200
+enable_map_feedback = true
+map_feedback_ba = true
+[submap]
+min_voxel_num = 85
+min_frames = 24
+max_range_m = 27.0
+max_deformation_m = 0.07
+[submap.ba]
+min_frames = 9
+min_planes = 21
+max_iterations = 5
+relative_cost_tolerance = 2e-6
+[pgo]
+enabled = true
+relinearize_threshold = 0.11
+relinearize_skip = 6
+[pgo.loop_closure]
+enabled = false
+local_search_radius_m = 16.0
+local_departure_radius_m = 24.0
+local_max_candidates = 4
+local_min_overlap = 0.46
+global_search_radius_min_m = 21.0
+global_search_radius_max_m = 82.0
+global_search_radius_growth = 0.02
+global_departure_radius_m = 28.0
+global_max_candidates = 10
+fft_min_score = 0.13
+fft_min_ambiguity = 1.2
+global_min_overlap = 0.55
+global_max_rms_m = 0.09
+global_refine_updates = 4
+[pgo.occupancy]
+enabled = false
+[sensor.lidar]
+require_point_time = false
+max_range_m = 38.0
+[sensor.imu]
+gravity = 9.81
+gyro_var = 0.02
+accel_var = 0.03
+gyro_bias_var = 0.0002
+accel_bias_var = 0.0003
+[extrinsics.T_imu_lidar]
+translation = [0, 0, 0]
+rotation_xyzw = [0, 0, 0, 1]
+)");
+  const auto config = sapphire::loadConfig(path);
+  std::filesystem::remove(path);
+  expect(config.output.map_directory == "/data/maps", "io.map_directory is used");
+  expectNear(config.pgo.map_voxel_size, 0.6, "io.global_map_voxel_size is used");
+  expect(config.methodB.voxel_capacity == 1200, "odometry.voxel_capacity is used");
+  expect(config.methodB.local_feedback && config.methodB.local_feedback_ba, "feedback controls are used");
+  expectNear(config.methodB.map_range_m, 27.0, "submap range is used");
+  expectNear(config.methodB.max_range_m, 38.0, "LiDAR input range is used");
+  const auto& submap = config.submap;
+  expect(submap.min_voxel_num == 85 && submap.min_frames == 24, "submap frame and voxel counts are used");
+  expectNear(submap.max_deformation_m, 0.07, "compression deformation limit is used");
+  expect(submap.ba.min_frames == 9 && submap.ba.min_planes == 21 && submap.ba.max_iterations == 5, "BA limits are used");
+  expectNear(submap.ba.relative_cost_tolerance, 2e-6, "BA tolerance is used");
+  expectNear(config.pgo.relinearize_threshold, 0.11, "iSAM2 threshold is used");
+  expect(config.pgo.relinearize_skip == 6, "iSAM2 interval is used");
+  const auto& loop = config.pgo.loop_closure;
+  expect(!loop.enabled && loop.local_max_candidates == 4 && loop.global_max_candidates == 10 && loop.global_refine_updates == 4,
+         "loop switch and counts are used");
+  expectNear(loop.local_search_radius_m, 16.0, "local loop radius");
+  expectNear(loop.local_departure_radius_m, 24.0, "local departure radius");
+  expectNear(loop.local_min_overlap, 0.46, "local overlap");
+  expectNear(loop.global_search_radius_min_m, 21.0, "global minimum radius");
+  expectNear(loop.global_search_radius_max_m, 82.0, "global maximum radius");
+  expectNear(loop.global_search_radius_growth, 0.02, "global radius growth");
+  expectNear(loop.global_departure_radius_m, 28.0, "global departure radius");
+  expectNear(loop.fft_min_score, 0.13, "FFT score");
+  expectNear(loop.fft_min_ambiguity, 1.2, "FFT ambiguity");
+  expectNear(loop.global_min_overlap, 0.55, "global overlap");
+  expectNear(loop.global_max_rms_m, 0.09, "global RMS");
+  expectNear(config.imu.init.gravity_mag, 9.81, "IMU gravity");
+  expectNear(config.imu.noise.gyro_var, 0.02, "gyro noise");
+  expectNear(config.imu.noise.accel_var, 0.03, "accelerometer noise");
+  expectNear(config.imu.noise.gyro_bias_var, 0.0002, "gyro bias noise");
+  expectNear(config.imu.noise.accel_bias_var, 0.0003, "accelerometer bias noise");
+  expect(!sapphire::makeLidarTimeSession(config.sensor.lidar).config().require_point_time, "decode uses the point-time policy");
+}
+
+void testModuleLayoutRejectsUnavailableModes() {
+  const std::string required = R"(
+[sensor.imu]
+gravity = 9.8
+[extrinsics.T_imu_lidar]
+translation = [0, 0, 0]
+rotation_xyzw = [0, 0, 0, 1]
+)";
+  const auto reject = [&](const std::string& fields, const std::string& key) {
+    const auto path = writeConfig("sapphire_config_unavailable_mode.toml", required + fields);
+    bool rejected = false;
+    try {
+      (void)sapphire::loadConfig(path);
+    } catch (const std::invalid_argument& e) {
+      rejected = std::string(e.what()).find(key) != std::string::npos;
+    }
+    std::filesystem::remove(path);
+    expect(rejected, key + ": unavailable setting gets an explicit error");
+  };
+  reject("[pgo]\nenabled = false\n", "pgo.enabled");
+  reject("[pgo.occupancy]\nenabled = true\n", "pgo.occupancy.enabled");
+}
+
 void testMissingFieldRejected() {
   const auto path = writeConfig("sapphire_config_missing_field.toml", "[imu]\ngravity = 9.80665\n");
   bool threw = false;
@@ -475,7 +592,7 @@ int main() {
   testTrajectoryOutputPath();
   testTrajectoryPathWithoutPgoEnabled();
   testMethodBProfileDoesNotNeedTheSwitch();
-  testRootProfilesAreMethodB();
+  testRootProfilesUseModuleLayout();
   testLegacyFrontendKeysStayIgnored();
   testTrajectoryFileMustStayRelative();
   testProjectConfig();
@@ -485,6 +602,8 @@ int main() {
   testRetiredOccupancySectionIgnored();
   testUnknownKeyRejected();
   testLidarTimeSessionCopiesSchema();
+  testModuleLayoutConsumesOptions();
+  testModuleLayoutRejectsUnavailableModes();
   testMissingFieldRejected();
   std::cout << "All config tests passed\n";
   return EXIT_SUCCESS;
