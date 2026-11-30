@@ -27,8 +27,6 @@ For a recording, pass `use_sim_time:=true` to the launch file and `--clock` to t
 | HILTI 2023 handheld | `cfg/hilti_2023_handheld.toml` | `/hesai/pandar` | `/alphasense/imu` |
 | HILTI 2023 robot | `cfg/hilti_2023_robot.toml` | `/rslidar_points` | `/imu/data` |
 | S3E Alpha, Bob, Carol | `cfg/s3e_alpha.toml`, `s3e_bob.toml`, `s3e_carol.toml` | `/<Robot>/velodyne_points` | `/<Robot>/imu/data` |
-| Newer College 2020 | `cfg/newer_college.toml` | `/os1_cloud_node/points` | `/os1_cloud_node/imu` |
-| GrAco | `cfg/graco.toml` | `/velodyne/points` | `/gnss/imu` |
 
 S3E has one config per robot. The sequence does not change the file.
 
@@ -81,8 +79,6 @@ rosbag play --clock --delay 2.0 \
 ```
 
 For Bob or Carol, change the topic prefix, the config, and the output path together.
-
-Newer College uses `cfg/newer_college.toml` with `/os1_cloud_node/points` and `/os1_cloud_node/imu`, through `sapphire.launch` in the same way.
 
 ## ROS 2 Humble
 
@@ -156,18 +152,6 @@ ros2 launch sapphire_ros2 sapphire.launch.py \
   lidar_frame:=rslidar \
   imu_frame:=xsens_imu_link \
   pose_frame:=imu \
-  use_sim_time:=true \
-  map_directory:=/path/to/map-runs \
-  trajectory_output:=/path/to/trajectory.tum
-```
-
-Newer College:
-
-```bash
-ros2 launch sapphire_ros2 sapphire.launch.py \
-  config_file:=/path/to/sapphire/cfg/newer_college.toml \
-  lidar_topic:=/os1_cloud_node/points \
-  imu_topic:=/os1_cloud_node/imu \
   use_sim_time:=true \
   map_directory:=/path/to/map-runs \
   trajectory_output:=/path/to/trajectory.tum

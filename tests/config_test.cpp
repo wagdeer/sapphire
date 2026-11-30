@@ -240,8 +240,6 @@ struct RootProfile {
 // Alpha's Method B block. Profiles with no Method B reference use the code
 // defaults for [methodB]. Mid-360 leaves LiDAR time classification automatic.
 constexpr RootProfile kRootProfiles[] = {
-    {"graco.toml", 9.80665, 0.0, 30.0, false, true, false, "time", "s", "relative", 0.2, "", "trajectory.tum", -0.01192777, -0.01973063,
-     0.12260907, -0.00383904, 0.00395939, -0.00511026, 0.99997173},
     {"hilti_2022_handheld.toml", 9.80665, 0.0, 30.0, false, true, false, "timestamp", "s", "absolute", 0.2, "/workspace/results/hilti_2022/handheld",
      "trajectory.tum", -0.001, -0.00855, 0.055, 0.7071068, -0.7071068, 0.0, 0.0},
     {"hilti_2023_handheld.toml", 9.80665, 0.0, 30.0, false, true, false, "timestamp", "s", "absolute", 0.2, "/workspace/results/hilti_2023/handheld",
@@ -253,8 +251,6 @@ constexpr RootProfile kRootProfiles[] = {
     {"mid360.toml", 9.80665, 0.0, 30.0, false, true, false, "auto", "auto", "auto", 0.5, "", "trajectory.tum", 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0},
     {"nclt.toml", 9.8, 40.0, 30.0, true, false, true, "time", "s", "relative", 0.2, "", "trajectory.tum", 0.112, 0.176, -0.247, 0.00597961207123351,
      -0.003992138132931053, -0.7114202101992785, 0.702730098681293},
-    {"newer_college.toml", 9.80665, 0.0, 30.0, false, true, false, "t", "ns", "relative", 0.2, "/workspace/results/newer_college",
-     "01_short_experiment/trajectory.tum", -0.006253, 0.011775, 0.028535, 0.0, 0.0, 1.0, 0.0},
     {"s3e_alpha.toml", 9.79172227, 0.0, 80.0, true, false, true, "time", "s", "relative", 0.2, "/workspace/eval/estimates",
      "sapphire/S3E_Library_1/alpha.tum", 0.047665376129920, -0.144120962294238, 0.010086423805523, 0.00038180, 0.00468820, 0.01579472, 0.99986419},
     {"s3e_bob.toml", 9.79172227, 0.0, 80.0, true, false, true, "time", "s", "relative", 0.2, "/workspace/eval/estimates", "sapphire/S3E_Library_1/bob.tum",
